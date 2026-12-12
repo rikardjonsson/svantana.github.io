@@ -467,8 +467,12 @@ public:
     Port::Rate getPortRate(Port::Dir dir, int index) override { return (dir==Port::In) ? Port::Block : Port::Full; }
     void process(Buffer *i, Buffer *o, int N) override {
         float next = i[Input].value();
-        float prev = (i[Reset].valueOrDefault(0.f)>0.5f) ? next : state;
-        
+        // A reset must not ramp up from zero: voice resets happen at note
+        // onsets, where a from-zero ramp turns every block-rate constant in
+        // the voice into a one-block transient.
+        float prev = (i[Reset].valueOrDefault(0.f)>0.5f || !primed) ? next : state;
+        primed = true;
+
         float d = (next-prev) / N;
         float *dst = o[0].data();
         for (int n = 0; n < N; n++) {
@@ -476,9 +480,10 @@ public:
         }
         state = prev + d * N;
     }
-    void reset() override { state = 0.f; }
+    void reset() override { state = 0.f; primed = false; }
 private:
     float state = 0.f;
+    bool primed = false;
 };
 
 // math ops

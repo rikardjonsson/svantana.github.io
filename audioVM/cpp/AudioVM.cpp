@@ -1536,7 +1536,8 @@ std::string Processor::getGeneratedOperatorCode(const std::string& className) co
         code << "    return dir == AudioVM::Port::In ? inputs[index] : outputs[index];\n  }\n";
     }
     code << "  void reset() override {\n";
-    for (const int index : toAudioNodes) code << "    toAudioState" << index << "_ = 0.f;\n";
+    for (const int index : toAudioNodes)
+        code << "    toAudioState" << index << "_ = 0.f; toAudioPrimed" << index << "_ = false;\n";
     code << "  }\n  void process(AudioVM::Buffer* in, AudioVM::Buffer* out, int N) override {\n";
 
     // Block-rate values are evaluated once.  Full-rate values are named
@@ -1553,6 +1554,12 @@ std::string Processor::getGeneratedOperatorCode(const std::string& className) co
             "v" + std::to_string(sourceIndex(entry, 0)), "v" + std::to_string(sourceIndex(entry, 1)));
         else if (isUnary(entry.mType)) expression = unaryExpression(entry.mType, "v" + std::to_string(sourceIndex(entry, 0)));
         code << "    const float v" << index << " = " << expression << ";\n";
+    }
+    // The first block after a reset starts at the block-rate value instead of
+    // ramping up from zero, matching ControlToAudio.
+    for (const int index : toAudioNodes) {
+        code << "    if (!toAudioPrimed" << index << "_) { toAudioState" << index << "_ = v"
+             << sourceIndex(mProgram.list[index], 0) << "; toAudioPrimed" << index << "_ = true; }\n";
     }
     code << "    for (int sample = 0; sample < N; ++sample) {\n";
     for (int index = 0; index < static_cast<int>(mProgram.list.size()); ++index) {
@@ -1582,7 +1589,10 @@ std::string Processor::getGeneratedOperatorCode(const std::string& className) co
         code << "    toAudioState" << index << "_ = v" << sourceIndex(mProgram.list[index], 0) << ";\n";
     }
     code << "  }\nprivate:\n";
-    for (const int index : toAudioNodes) code << "  float toAudioState" << index << "_ = 0.f;\n";
+    for (const int index : toAudioNodes) {
+        code << "  float toAudioState" << index << "_ = 0.f;\n";
+        code << "  bool toAudioPrimed" << index << "_ = false;\n";
+    }
     code << "};\n";
     return code.str();
 }

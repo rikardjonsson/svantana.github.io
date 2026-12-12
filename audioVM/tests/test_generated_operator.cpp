@@ -15,9 +15,9 @@ int main() {
     AudioVM::Buffer outputs[] = {AudioVM::Buffer(result, 4)};
     patch.process(inputs, outputs, 4);
 
-    // The graph's block-rate gain is promoted through toAudio, so the first
-    // block ramps from the initial zero state to the supplied gain.
-    constexpr float expected[] = {0.0625f, -0.25f, 0.65625f, 0.f};
+    // The graph's block-rate gain is promoted through toAudio, which starts at
+    // the block-rate value rather than ramping up from zero.
+    constexpr float expected[] = {0.25f, -0.5f, 0.875f, 0.f};
     for (int index = 0; index < 4; ++index) {
         if (std::fabs(result[index] - expected[index]) > 1e-6f) {
             std::cerr << "generated operator result mismatch at " << index << '\n';
