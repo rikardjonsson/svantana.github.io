@@ -10,6 +10,7 @@ pFriction = vm.control("excite.friction", 0.5)
 pSustain  = vm.control("string.sustain", 0.9)
 pDamp     = vm.control("string.damping", 0.2)
 pReflex = vm.control("string.reflection", -1, range=[-1,1])
+pStiff = vm.control("string.stiffness", 0.1, range=[0,2])
 pVibHz = vm.control("string.vib rate", 4, range=[0.1,20])
 pVibCent = vm.control("string.vib amount", 0, range=[0,20])
 
@@ -22,8 +23,9 @@ with vm.poly(count=8, timeOut=None) as voice:
   fbGain = .8 + 0.1 * pSustain + 0.1 * midi.gate 
   lag = (2**(69/12)/440) * (2**(-1/12)) ** midi.note
   lfo = vm.op("lfo", {"rate":pVibHz})
-  lagMod = lag * (1 + 0.01 * pVibCent * lfo)
+  lagMod = lag * (1 + 0.001 * pVibCent * lfo) / (1 + 0.4*pStiff)
   delay = vm.delay({"time": lagMod, "gain": fbGain, "cutoff": dampFreq, "max": 0.1})
+  ap = vm.op("filterAP", {"frequency": 1/(pStiff*lag+1e-20), "Q": .5})(delay)
   sum = vm.op("buffer")
   with vm.when(midi.onset, timeOut=0.1):
     envA = vm.op("envExp", {"gate": midi.onset, "decay": 0.01 + 0.1 * pFriction}) / (0.5 + pFriction)
@@ -32,7 +34,7 @@ with vm.poly(count=8, timeOut=None) as voice:
     sum += excite
     sum += pReflex * vm.op("delay", {"time": lag * (.05 + .9 * pPos), "max": 0.1})(excite)
 
-  sum += delay
+  sum += ap
   delay.write(sum)
   mix += sum
   ms = vm.op("meanSquare")(sum)

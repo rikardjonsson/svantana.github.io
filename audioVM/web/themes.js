@@ -209,13 +209,16 @@
     return current;
   };
 
-  // Daylight hours start in a light theme; evenings start in a dark one.
-  const defaultId = () => {
-    const hour = new Date().getHours();
-    return themes.find(theme => theme.scheme === (hour >= 7 && hour < 19 ? 'light' : 'dark')).id;
-  };
-
-  apply(defaultId());
+    // Daylight hours start in a light theme; evenings start in a dark one.
+  if (0) {
+    const defaultId = () => {
+      const hour = new Date().getHours();
+      return themes.find(theme => theme.scheme === (hour >= 7 && hour < 19 ? 'light' : 'dark')).id;
+    };
+    apply(defaultId());
+  } else {
+    apply('aqua');
+  }
 
   globalThis.audioVMThemes = {
     themes,

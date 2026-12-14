@@ -213,6 +213,36 @@ private:
     float mAmp = 1.f;
 };
 
+class FilterAP : public FilterLP {
+public:
+    std::string getName() { return "FilterAP"; }
+    void process(Buffer *i, Buffer *o, int N) override {
+        Coefs T = getCoefs(i), C = mCoefs;
+        if (i[Reset].value() > .5f) {
+            reset();
+            C = T;
+        }
+        Coefs cStep = getCoefStep(C, T);
+        State states[MaxNumChannels];
+        std::copy_n(mStates, MaxNumChannels, states);
+        for (int n = 0; n < N; n++) {
+            stepCoefs(C, T, cStep);
+            for (int ch = 0; ch < o[Output].numChannels; ++ch) {
+                float x = i[Input].data(ch)[n];
+                float hp = doSVF(x, states[ch], C);
+                // The denominator of the high-pass response is 1 + a1 z^-1 +
+                // a2 z^-2 with a1 = d k + k^2 - 2 and a2 = 1 - d k, and this
+                // combination of the input, the high-pass output and the
+                // updated band-pass state yields the reversed polynomial
+                // a2 + a1 z^-1 + z^-2, which is an all-pass at unity gain.
+                o[Output].data(ch)[n] = x + C.d * (C.k * hp - 2.f * states[ch].b);
+            }
+        }
+        std::copy_n(states, MaxNumChannels, mStates);
+        mCoefs = C;
+    }
+};
+
 class FilterSatLP : public Operator {
 public:
     enum In  { Input, FreqHz, Resonance, NumInputs };

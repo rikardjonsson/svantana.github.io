@@ -3,23 +3,24 @@ import audioVM
 vm = audioVM.VM()
 midi = vm.midi()
 
-pBias = vm.control("bias", 0.1, range=[0,0.5])
-pSharp = vm.control("sharp", 1, range=[0,10])
+pBias = vm.control("bias", 0.2, range=[0,1])
+pSharp = vm.control("sharp", 0.1, range=[0,1])
 pDecay = vm.control("decay", 2, [0.1, 5])
 pClean = vm.control("body", 0.1, range=[0, 0.5])
 
-release = 0.1
-fade = 10
+release = 0.05
+fade = 5
 xBias = pBias / (1 + fade * pBias**2)
 
 mix = vm.op("buffer")
-with vm.poly(count=8, timeOut=2*release):
-  env = vm.op("envExp", {"gate": midi.gate, "decay": release + pDecay * midi.gate})
-  x = vm.op("oscSin", {"note": midi.note, "reset": midi.onset})
-  x = vm.op("vca", {"gain": env, "reset": midi.onset})(x)
+with vm.poly(count=8, timeOut=5*release):
+  amp = 1.03 ** (88 - midi.note)
+  decay  = release + (0.2*release + pDecay * midi.gate) * amp
+  env = vm.op("envExp", {"gate": midi.gate, "decay": decay})
+  x = vm.op("oscSin", {"note": midi.note, "reset": midi.onset, "gain": amp*env})
   o = pSharp * x + pBias
   x = pClean * x + o / (1 + fade * o * o) - xBias
   mix += x
 
-#mix = vm.op("filterHP", {"frequency": 50, "Q": 0.6})(mix)
+mix = vm.op("filterHP", {"frequency": 80, "Q": 0.1})(mix)
 vm.op("audioOut", mix)

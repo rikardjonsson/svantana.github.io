@@ -7,8 +7,10 @@
 </head>
 <body>
 <pre id="out">running…</pre>
+<script>window.addEventListener('error', (e) => { document.getElementById('out').textContent = 'ERROR: ' + e.message; });</script>
 <script type="module">
 import { generate } from '../src/beats/generate.js';
+import { GENRE_LIST } from '../src/beats/genres/index.js';
 import { Engine } from '../src/audio/engine.js';
 
 const SR = 48000;
@@ -60,12 +62,11 @@ async function render(beat, { loops = 2, solo = null } = {}) {
 const db = (v) => (v > 0 ? (20 * Math.log10(v)).toFixed(1) : '-inf');
 
 const byStyle = new Map();
-for (let i = 0; i < 4000 && [...byStyle.values()].filter((v) => v.length < PER_STYLE).length > 0; i++) {
+const filled = () => byStyle.size === GENRE_LIST.length && GENRE_LIST.every((g) => byStyle.get(g.id).length >= PER_STYLE);
+for (let i = 0; i < 20000 && !filled(); i++) {
   const b = generate(i);
-  if ((byStyle.get(b.style) || []).length < PER_STYLE) {
-    if (!byStyle.has(b.style)) byStyle.set(b.style, []);
-    byStyle.get(b.style).push(b);
-  }
+  if (!byStyle.has(b.style)) byStyle.set(b.style, []);
+  if (byStyle.get(b.style).length < PER_STYLE) byStyle.get(b.style).push(b);
 }
 
 const lines = [];
@@ -101,6 +102,7 @@ if (SOLO) {
   }
 }
 
+if (!filled()) throw new Error('could not collect ' + PER_STYLE + ' beats per style');
 document.getElementById('out').textContent =
   `worst peak ${db(worstPeak)} dBFS, worst hot ${worstHot > 0 ? (worstHot * 100).toFixed(3) + '%' : '0%'}, NaN samples ${anyNaN}\n` + lines.join('\n') + '\nDONE';
 window.__done = true;
