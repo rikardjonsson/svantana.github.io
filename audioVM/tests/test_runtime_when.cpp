@@ -886,5 +886,136 @@ int main() {
         std::cerr << "kit pad onset did not clear after one block\n";
         return 1;
     }
+    // Voice stealing retires the voice with the smallest priority, and a
+    // priority at or below zero retires a voice without any timeout.
+    AudioVM::Processor priorityProcessor;
+    priorityProcessor.setup(1000.f, 0, 1, 10);
+    priorityProcessor.loadFromJSON(R"({"version":1,"blocksize":10,"program":[
+        {"type":"buffer","id":"mix"},
+        {"type":"polyStart","id":"voices","input":{"count":2}},
+        {"type":"voicePriority","id":"priority","input":"midi.note"},
+        {"type":"toAudio","id":"signal","input":"midi.note"},
+        {"type":"iadd","id":"add","input":["mix","signal"]},
+        {"type":"polyEnd","id":"endVoices"},
+        {"type":"audioOut","id":"out","input":"mix"}
+    ]})");
+    float priorityOutput[10]{};
+    float* priorityOutputs[] = {priorityOutput};
+    priorityProcessor.midiEvent(static_cast<char>(0x90), 62, 100);
+    priorityProcessor.midiEvent(static_cast<char>(0x90), 60, 100);
+    priorityProcessor.process(nullptr, priorityOutputs, 10);
+    if (priorityProcessor.getActiveVoiceCount() != 2 ||
+        std::abs(priorityOutput[9] - 122.f) > 1e-3f) {
+        std::cerr << "polyphonic voices did not report their notes\n";
+        return 1;
+    }
+    priorityProcessor.midiEvent(static_cast<char>(0x90), 64, 100);
+    priorityProcessor.process(nullptr, priorityOutputs, 10);
+    // The oldest voice holds note 62; the smallest priority holds note 60.
+    if (priorityProcessor.getActiveVoiceCount() != 2 ||
+        std::abs(priorityOutput[9] - 126.f) > 1e-3f) {
+        std::cerr << "voice stealing did not retire the smallest priority\n";
+        return 1;
+    }
+
+    AudioVM::Processor instantKill;
+    instantKill.setup(1000.f, 0, 1, 10);
+    instantKill.loadFromJSON(R"({"version":1,"blocksize":10,"program":[
+        {"type":"polyStart","id":"voices","input":{"count":1}},
+        {"type":"voicePriority","id":"priority","input":"midi.gate"},
+        {"type":"polyEnd","id":"endVoices"},
+        {"type":"const","id":"one","input":1},
+        {"type":"toAudio","id":"signal","input":"one"},
+        {"type":"audioOut","id":"out","input":"signal"}
+    ]})");
+    float instantOutput[10]{};
+    float* instantOutputs[] = {instantOutput};
+    instantKill.midiEvent(static_cast<char>(0x90), 60, 100);
+    instantKill.process(nullptr, instantOutputs, 10);
+    if (instantKill.getActiveVoiceCount() != 1) {
+        std::cerr << "a positive priority retired a voice\n";
+        return 1;
+    }
+    instantKill.midiEvent(static_cast<char>(0x80), 60, 0);
+    instantKill.process(nullptr, instantOutputs, 10);
+    if (instantKill.getActiveVoiceCount() != 0) {
+        std::cerr << "a zero priority did not retire the voice at once\n";
+        return 1;
+    }
+
+    // A voice retired while its gate is still held must retrigger its
+    // gate-driven envelope when it is reused for a new note.
+    AudioVM::Processor heldKill;
+    heldKill.setup(1000.f, 0, 1, 10);
+    heldKill.loadFromJSON(R"({"version":1,"blocksize":10,"program":[
+        {"type":"buffer","id":"mix"},
+        {"type":"polyStart","id":"voices","input":{"count":1}},
+        {"type":"envExp","id":"env","input":{"gate":"midi.gate","decay":0.05}},
+        {"type":"const","id":"threshold","input":0.0001},
+        {"type":"sub","id":"priorityValue","input":["env","threshold"]},
+        {"type":"voicePriority","id":"priority","input":"priorityValue"},
+        {"type":"toAudio","id":"signal","input":"env"},
+        {"type":"iadd","id":"add","input":["mix","signal"]},
+        {"type":"polyEnd","id":"endVoices"},
+        {"type":"audioOut","id":"out","input":"mix"}
+    ]})");
+    float heldOutput[10]{};
+    float* heldOutputs[] = {heldOutput};
+    heldKill.midiEvent(static_cast<char>(0x90), 60, 100);
+    heldKill.process(nullptr, heldOutputs, 10);
+    if (heldOutput[9] < 0.5f) {
+        std::cerr << "the held voice did not start its envelope\n";
+        return 1;
+    }
+    for (int block = 0; block < 200 && heldKill.getActiveVoiceCount() != 0; ++block) {
+        heldKill.process(nullptr, heldOutputs, 10);
+    }
+    if (heldKill.getActiveVoiceCount() != 0) {
+        std::cerr << "a decayed envelope never retired the held voice\n";
+        return 1;
+    }
+    heldKill.midiEvent(static_cast<char>(0x90), 60, 100);
+    heldKill.process(nullptr, heldOutputs, 10);
+    if (heldKill.getActiveVoiceCount() != 1 || heldOutput[9] < 0.5f) {
+        std::cerr << "a reused voice did not retrigger its gate-driven envelope\n";
+        return 1;
+    }
+
+    // The same must hold for an ADSR envelope retired during its decay.
+    AudioVM::Processor adsrKill;
+    adsrKill.setup(1000.f, 0, 1, 10);
+    adsrKill.loadFromJSON(R"({"version":1,"blocksize":10,"program":[
+        {"type":"buffer","id":"mix"},
+        {"type":"polyStart","id":"voices","input":{"count":1}},
+        {"type":"envADSR","id":"env","input":{"gate":"midi.gate","a":0.01,"d":0.1,"s":0,"r":0.05}},
+        {"type":"const","id":"threshold","input":0.0001},
+        {"type":"sub","id":"priorityValue","input":["env","threshold"]},
+        {"type":"voicePriority","id":"priority","input":"priorityValue"},
+        {"type":"toAudio","id":"signal","input":"env"},
+        {"type":"iadd","id":"add","input":["mix","signal"]},
+        {"type":"polyEnd","id":"endVoices"},
+        {"type":"audioOut","id":"out","input":"mix"}
+    ]})");
+    float adsrOutput[10]{};
+    float* adsrOutputs[] = {adsrOutput};
+    adsrKill.midiEvent(static_cast<char>(0x90), 60, 100);
+    adsrKill.process(nullptr, adsrOutputs, 10);
+    if (adsrOutput[9] < 0.5f) {
+        std::cerr << "the held ADSR voice did not start its attack\n";
+        return 1;
+    }
+    for (int block = 0; block < 200 && adsrKill.getActiveVoiceCount() != 0; ++block) {
+        adsrKill.process(nullptr, adsrOutputs, 10);
+    }
+    if (adsrKill.getActiveVoiceCount() != 0) {
+        std::cerr << "a decayed ADSR envelope never retired the held voice\n";
+        return 1;
+    }
+    adsrKill.midiEvent(static_cast<char>(0x90), 60, 100);
+    adsrKill.process(nullptr, adsrOutputs, 10);
+    if (adsrKill.getActiveVoiceCount() != 1 || adsrOutput[9] < 0.5f) {
+        std::cerr << "a reused voice did not retrigger its ADSR envelope\n";
+        return 1;
+    }
     return 0;
 }

@@ -231,6 +231,15 @@ struct VoiceKill : public BlockRateOp {
     bool mKill = false;
 };
 
+struct VoicePriority : public BlockRateOp {
+    int getNumPorts(Port::Dir dir) override { return dir == Port::In ? 1 : 0; }
+    std::string getPortName(Port::Dir, int) override { return "priority"; }
+    void process(Buffer* in, Buffer*, int) override { mPriority = in[0].value(); }
+    void reset() override { mPriority = 1.f; }
+    float priority() const { return mPriority; }
+    float mPriority = 1.f;
+};
+
 struct MeanSquare : public Operator {
     int getNumPorts(Port::Dir) override { return 1; }
     std::string getPortName(Port::Dir dir, int) override { return dir == Port::In ? "input" : "output"; }

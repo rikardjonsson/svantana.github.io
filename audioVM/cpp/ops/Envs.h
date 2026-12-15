@@ -21,6 +21,7 @@ public:
         return (dir == Port::Out) ? NumOutputs : NumInputs;
     }
     enum Phase {A, D, S, R};
+    void reset() override { mPhase = R + 1; mVal = 0.f; mReleaseVal = 0.f; }
     void process(Buffer *i, Buffer *o, int N) override {
         float dt = N / mSamplerate;
         bool on = i[Gate].value() > .5f;
@@ -81,6 +82,7 @@ public:
     int getNumPorts(Port::Dir dir) override {
         return (dir == Port::Out) ? NumOutputs : NumInputs;
     }
+    void reset() override { mVal = 0.f; mGate = 0.f; mPhase = 0.f; mActive = false; }
     void process(Buffer *i, Buffer *o, int N) override {
         float dt = N / mSamplerate;
         const float gate = i[Gate].value();

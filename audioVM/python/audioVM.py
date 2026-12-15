@@ -193,6 +193,17 @@ class PolyVoice:
             raise RuntimeError("voice.kill must be called inside its poly region")
         return self.vm.op("voiceKill", {"condition": condition, "timeOut": timeOut})
 
+    def set_priority(self, priority):
+        """Set this voice's steal priority.
+
+        A new note steals the voice with the smallest priority, which starts
+        at 1 for every note.  A priority of zero or less retires the voice
+        immediately.
+        """
+        if not self.active:
+            raise RuntimeError("voice.set_priority must be called inside its poly region")
+        return self.vm.op("voicePriority", {"priority": priority})
+
 class Kit:
     def __init__(self, midi, pads):
         self.midi = midi

@@ -104,6 +104,17 @@ The kill timer resets whenever the condition is false. Retirement takes effect
 after the current block. `timeOut=None` disables the separate polyphonic
 note-off timeout; when specified, either timeout can retire the voice.
 
+`voice.set_priority(value)` sets the voice's steal priority, which starts at 1
+for every note. When a new note needs a voice and none is free, the voice with
+the smallest priority is stolen, the oldest one first among equal priorities. A
+priority of zero or less retires the voice after the current block:
+
+```python
+with vm.poly(count=3, timeOut=None) as voice:
+    env = vm.op("envExp", {"gate": midi.gate, "decay": 0.2})
+    voice.set_priority(env - 1e-5)
+```
+
 `Processor::getGeneratedOperatorCode("MyPatch")` exports a loaded program as
 a single `AudioVM::Operator` subclass. The generated `process()` has one
 operator boundary and lowers supported arithmetic nodes to direct `float`

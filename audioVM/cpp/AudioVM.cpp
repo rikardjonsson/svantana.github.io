@@ -124,6 +124,7 @@ Processor::Processor()
     registerType("polyStart", make<PolyStart>(), "Begins a polyphonic voice-processing region.");
     registerType("polyEnd", make<PolyEnd>(), "Ends a polyphonic voice-processing region.");
     registerType("voiceKill", make<VoiceKill>(), "Retires a voice after a condition remains true for a duration.");
+    registerType("voicePriority", make<VoicePriority>(), "Sets the current voice's steal priority; a value at or below zero retires the voice.");
     registerType("meanSquare", make<MeanSquare>(), "Calculates the mean squared signal level for each block.");
     registerType("ifStart", make<IfStart>(), "Begins a conditionally processed region with an optional release timeout.");
     registerType("ifEnd", make<IfEnd>(), "Ends a conditionally processed region.");
@@ -590,6 +591,8 @@ bool Processor::compileProgram() {
             openRange = static_cast<int>(mPolyPrograms.size()) - 1;
         } else if (dynamic_cast<const VoiceKill*>(entry.op.get()) != nullptr && openRange < 0) {
             throw std::runtime_error("voiceKill must be inside a polyphonic range");
+        } else if (dynamic_cast<const VoicePriority*>(entry.op.get()) != nullptr && openRange < 0) {
+            throw std::runtime_error("voicePriority must be inside a polyphonic range");
         } else if (dynamic_cast<const PolyEnd*>(entry.op.get()) != nullptr) {
             if (openRange < 0) {
                 throw std::runtime_error("polyEnd has no matching polyStart");
@@ -657,7 +660,8 @@ bool Processor::compileProgram() {
     for (int index = 0; index < static_cast<int>(mProgram.list.size()); ++index) {
         Entry& entry = mProgram.list[index];
         entry.mKind = mIfEndByStart[index] >= 0 ? Entry::Kind::IfStart
-            : entry.mType == "voiceKill" ? Entry::Kind::VoiceKill : Entry::Kind::Ordinary;
+            : entry.mType == "voiceKill" ? Entry::Kind::VoiceKill
+            : entry.mType == "voicePriority" ? Entry::Kind::VoicePriority : Entry::Kind::Ordinary;
     }
 
     // Bind write endpoints to the state owned by their read endpoint.  A
@@ -1682,6 +1686,10 @@ void Processor::processPolyRange(PolyRange& range, int numSamples) {
             if (!entry.mProcess) continue;
             entry.op->process(entry.mInputs.data(), entry.mOutputs.data(), numSamples);
             if (entry.mKind == Entry::Kind::VoiceKill) killVoice |= static_cast<VoiceKill*>(entry.op.get())->kill();
+            if (entry.mKind == Entry::Kind::VoicePriority) {
+                voice.priority = static_cast<VoicePriority*>(entry.op.get())->priority();
+                if (voice.priority <= 0.f) killVoice = true;
+            }
         }
         if (killVoice) voice.active = false;
         if (voice.mMidiValues[MidiIn::Gate] == 0.f && voice.releasePhase >= 0.f) {
@@ -1786,13 +1794,17 @@ void Processor::applyMidiEvent(int midiBufferId, MidiEvent event) {
                 if (selected == nullptr) {
                     selected = &range.voices.front();
                     for (Voice& voice : range.voices) {
-                        if (voice.age < selected->age) selected = &voice;
+                        if (voice.priority < selected->priority ||
+                            (voice.priority == selected->priority && voice.age < selected->age)) {
+                            selected = &voice;
+                        }
                     }
                 }
                 resetVoice(*selected);
                 selected->active = true;
                 selected->note = note;
                 selected->releasePhase = -1.f;
+                selected->priority = 1.f;
                 selected->age = ++mVoiceAge;
                 selected->mMidiValues[MidiIn::Gate] = 1.f;
                 selected->mMidiValues[MidiIn::Note] = static_cast<float>(note);

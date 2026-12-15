@@ -19,6 +19,18 @@ class OperatorCallTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             voice.kill(1)
 
+    def test_poly_voice_priority(self):
+        vm = VM()
+        with vm.poly(3, timeOut=None) as voice:
+            voice.set_priority(vm.midi().velocity - 1e-5)
+        program = json.loads(vm.get_json())["program"]
+        priority = next(op for op in program if op["type"] == "voicePriority")
+        self.assertEqual(priority["input"]["priority"], "sub1")
+        self.assertLess(program.index(priority), next(
+            index for index, op in enumerate(program) if op["type"] == "polyEnd"))
+        with self.assertRaises(RuntimeError):
+            voice.set_priority(1)
+
     def test_operator_index_selects_channel(self):
         vm = VM()
         pair = vm.op("channels", [vm.op("audioIn"), vm.op("audioIn")])

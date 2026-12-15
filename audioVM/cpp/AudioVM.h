@@ -91,7 +91,7 @@ private:
         std::string mMidiTargetId;
         int mMidiTargetIndex = -1;
         int mIndex;
-        enum class Kind { Ordinary, IfStart, VoiceKill };
+        enum class Kind { Ordinary, IfStart, VoiceKill, VoicePriority };
         Kind mKind = Kind::Ordinary;
         // Source outputs are populated by compilation or the block boundary,
         // so they are graph entries but never executable steps.
@@ -135,6 +135,9 @@ private:
         // over the polyphonic timeout, like an ADSR release phase.
         float releasePhase = -1.f;
         unsigned long long age = 0;
+        // Steal priority: the lowest-priority voice is retired when a new note
+        // needs a voice.  A value at or below zero retires the voice at once.
+        float priority = 1.f;
     };
     struct PolyRange {
         int startIndex = -1;

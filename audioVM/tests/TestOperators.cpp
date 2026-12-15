@@ -108,6 +108,13 @@ int addOperatorGraph(AudioVM::Processor& processor, const OperatorDefinition& de
         processor.addOperator("polyEnd");
         return -1;
     }
+    if (definition.name == "voicePriority") {
+        const int voiceCount = processor.addConstant(1.f);
+        processor.addOperator("polyStart", {voiceCount});
+        processor.addOperator(definition.name, {controlInput()});
+        processor.addOperator("polyEnd");
+        return -1;
+    }
     if (definition.name == "ifStart") {
         processor.addOperator(definition.name, {controlInput(), controlInput()});
         processor.addOperator("ifEnd");
