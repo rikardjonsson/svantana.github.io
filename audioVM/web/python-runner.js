@@ -16,16 +16,19 @@ export class PythonPatchRunner {
         return this.#preparation;
     }
 
-    async compile(source, onStatus = () => {}) {
+    async compile(source, filename = 'patch.py', onStatus = () => {}) {
         await this.prepare(onStatus);
         this.#pyodide.globals.set('patch_source', source);
+        // vm.add() resolves included patches relative to the script that calls
+        // it, so the patch has to keep the path it was loaded from.
+        this.#pyodide.globals.set('patch_filename', `/presets/${filename}`);
         return JSON.parse(await this.#pyodide.runPythonAsync(`
 import json
 import warnings
 namespace = {}
 with warnings.catch_warnings(record=True) as caught_warnings:
     warnings.simplefilter("always", RuntimeWarning)
-    namespace["__file__"] = "/presets/patch.py"
+    namespace["__file__"] = patch_filename
     exec(compile(patch_source, namespace["__file__"], "exec"), namespace)
     vm = namespace.get("vm")
     if vm is None:
@@ -52,8 +55,7 @@ json.dumps({
         if (!manifest.ok) throw new Error(`Could not load preset list (${manifest.status}).`);
         const presets = await manifest.json();
         pyodide.FS.mkdirTree('/presets');
-        const dependencies = ['midi/arpeggiator.py', 'midi/synth.py'];
-        await Promise.all([...presets, ...dependencies].map(async name => {
+        await Promise.all(presets.map(async name => {
             const response = await fetch(new URL(name, new URL('./presets/', import.meta.url)));
             if (!response.ok) throw new Error(`Could not load preset ${name} (${response.status}).`);
             const path = '/presets/' + name;

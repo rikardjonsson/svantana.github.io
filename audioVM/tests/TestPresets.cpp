@@ -127,6 +127,17 @@ std::vector<std::pair<float, float>> controlRanges(const picojson::array& progra
     return ranges;
 }
 
+bool hasAudioOutput(const picojson::array& program) {
+    for (const picojson::value& entry : program) {
+        if (!entry.is<picojson::object>()) continue;
+        const picojson::object& object = entry.get<picojson::object>();
+        const auto type = object.find("type");
+        if (type != object.end() && type->second.is<std::string>() &&
+            type->second.get<std::string>() == "audioOut") return true;
+    }
+    return false;
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -160,7 +171,9 @@ int main(int argc, char* argv[]) {
             std::cerr << presetName << ": missing program array\n";
             return 1;
         }
-        const auto controlRange = controlRanges(programIt->second.get<picojson::array>());
+        const picojson::array& program = programIt->second.get<picojson::array>();
+        const auto controlRange = controlRanges(program);
+        const bool checkOutputLevel = hasAudioOutput(program);
         // Mix the run seed with the preset JSON so
         // every preset has a distinct, reproducible fuzz stream for that run.
         std::mt19937 random(seedFor(json) ^ runSeed);
@@ -223,7 +236,8 @@ int main(int argc, char* argv[]) {
                                  input, output, peak, processingTime)) return 1;
         }
 
-        if (peak < 1e-6f) {
+        // A patch that only drives MIDI has no audio level to check.
+        if (checkOutputLevel && peak < 1e-6f) {
             std::cerr << presetName << ": produced only silence during randomized MIDI sequence\n";
             return 1;
         }

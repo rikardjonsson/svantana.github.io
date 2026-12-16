@@ -101,10 +101,11 @@
         for (let index = 1; index < row.cells.length; index++) setCell(row, index, '—');
         return;
       }
-      const average = key => measurements.reduce((sum, measurement) => sum + measurement[key], 0) / measurements.length;
+      const average = (key, samples = measurements) => samples.reduce((sum, measurement) => sum + measurement[key], 0) / samples.length;
       setCell(row, 1, average('ops').toFixed(1));
       setCell(row, 2, average('controls').toFixed(1));
-      setCell(row, 3, average('peak').toFixed(4));
+      const withAudio = measurements.filter(measurement => measurement.peak !== null);
+      setCell(row, 3, withAudio.length ? average('peak', withAudio).toFixed(4) : '—');
       setCell(row, 4, `${average('realtime').toFixed(4)}%`);
     };
 
@@ -114,9 +115,10 @@
       const sourceUrl = new URL(name, new URL('./presets/', import.meta.url));
       const response = await fetch(sourceUrl);
       if (!response.ok) throw new Error(`Could not load (${response.status})`);
-      const compiled = await python.compile(await response.text());
+      const compiled = await python.compile(await response.text(), name);
       const graph = JSON.parse(compiled.graph);
       const ops = Array.isArray(graph.program) ? graph.program.length : 0;
+      const hasAudioOutput = graph.program.some(entry => entry.type === 'audioOut');
       const controlRanges = graph.program.filter(entry => entry.type === 'control').map(entry => {
         const range = entry.range || [0, 1];
         if (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isFinite) || range[0] >= range[1]) {
@@ -199,12 +201,13 @@
             await waitForPaint();
           }
         }
-        if (peak < 1e-6) throw new Error('Produced only silence during randomized MIDI sequence');
-        setCell(row, 3, peak.toFixed(4));
+        // A patch that only drives MIDI has no audio level to check.
+        if (hasAudioOutput && peak < 1e-6) throw new Error('Produced only silence during randomized MIDI sequence');
+        setCell(row, 3, hasAudioOutput ? peak.toFixed(4) : '—');
         const referenceMilliseconds = 1000 * inputSample / realtimeReferenceSampleRate;
         setCell(row, 4, `${(100 * processingMilliseconds / referenceMilliseconds).toFixed(4)}%`);
         delete row.dataset.state;
-        return { ops, controls, peak, realtime: 100 * processingMilliseconds / referenceMilliseconds };
+        return { ops, controls, peak: hasAudioOutput ? peak : null, realtime: 100 * processingMilliseconds / referenceMilliseconds };
       } finally {
         if (jsonPointer) wasm._free(jsonPointer);
         if (inputPointer) wasm._free(inputPointer);

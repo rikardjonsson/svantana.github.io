@@ -16,6 +16,12 @@
     button:disabled { cursor:wait; opacity:.55; }
     select { max-width:180px; border:1px solid var(--border); border-radius:0; background:var(--surface-raised); color:var(--text); padding:7px 28px 7px 9px; font:inherit; }
     select:disabled { cursor:wait; opacity:.55; }
+    #presets { max-width:180px; overflow:hidden; text-overflow:ellipsis; }
+    .menu-list { position:fixed; z-index:20; min-width:180px; max-height:60vh; padding:4px; overflow:auto; border:1px solid var(--border); background:var(--surface-raised); box-shadow:0 8px 24px rgba(0,0,0,.4); }
+    .menu-list[hidden] { display:none; }
+    .menu-item { display:flex; align-items:center; width:100%; padding:6px 9px; border:0; background:transparent; color:var(--text); font:inherit; text-align:left; white-space:nowrap; cursor:pointer; }
+    .menu-item:hover, .menu-item:focus-visible, .menu-item[aria-expanded="true"] { background:var(--tint); outline:none; }
+    .menu-folder::after { margin-left:auto; padding-left:16px; color:var(--muted); content:'›'; }
     #play.playing { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
     main { --operator-width:168px; --editor-width:minmax(320px, 1.2fr); display:grid; grid-template-columns:var(--operator-width) 6px var(--editor-width) 6px minmax(280px, 1fr); grid-template-rows:minmax(0, 1fr); height:100vh; overflow:hidden; transition:grid-template-columns .18s ease; }
     main.resizing { transition:none; }
@@ -156,7 +162,7 @@
         <div id="program" aria-label="Python AudioVM patch"></div>
       </div>
       <div class="editor-toolbar">
-        <select id="presets" aria-label="Load preset" disabled><option value="">Presets…</option></select>
+        <button id="presets" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Load preset" disabled>Presets…</button>
         <button id="load" disabled>Run ⌘⮐</button>
         <button id="play" disabled aria-label="Play">▶</button>
         <button id="web-midi" type="button" aria-label="Enable MIDI">🎹</button>
@@ -245,7 +251,7 @@
     const audioStats = document.querySelector('#audio-stats');
     const cpuLoad = document.querySelector('#cpu-load');
     const audioFormat = document.querySelector('#audio-format');
-    const presetSelect = document.querySelector('#presets');
+    const presetButton = document.querySelector('#presets');
     const status = document.querySelector('#status');
     const controlsScroll = document.querySelector('#controls-scroll');
     const controls = document.querySelector('#controls');
@@ -625,6 +631,9 @@
     const workletRequests = new Map();
     let resourcesReady = false;
     let presetFilesReady = false;
+    let presetValue = '';
+    // vm.add() resolves included patches relative to this name.
+    const patchFilename = () => presetValue || 'patch.py';
     const outputChannels = 2;
     const activeMidiSources = new Map();
     const pointerNotes = new Map();
@@ -637,20 +646,20 @@
       loopBeats: Number.isFinite(savedState.loopBeats) && savedState.loopBeats >= 1 && savedState.loopBeats <= 16 ? savedState.loopBeats : 4,
       metronome: Number.isFinite(savedState.metronome) ? Math.max(0, Math.min(1, savedState.metronome)) : 0,
     };
-    const requestedPreset = new URLSearchParams(window.location.search).get('preset') || 'polysynth.py';
+    const requestedPreset = new URLSearchParams(window.location.search).get('preset') || 'synth/polysynth.py';
 
     const showError = message => { error.textContent = message; error.style.display = 'block'; };
     const clearError = () => { error.textContent = ''; error.style.display = 'none'; };
     const showWarnings = warnings => {
       warning.textContent = warnings.map(({ filename, lineno, category, message }) => {
-        const sourceLine = filename === 'patch.py' ? editor.value.split('\n')[lineno - 1] : undefined;
+        const sourceLine = filename === `/presets/${patchFilename()}` ? editor.value.split('\n')[lineno - 1] : undefined;
         return `${filename}:${lineno}: ${category}: ${message}${sourceLine ? `\n  ${sourceLine}` : ''}`;
       }).join('\n');
       warning.style.display = warnings.length ? 'block' : 'none';
     };
     const updateActionAvailability = () => {
       loadButton.disabled = !resourcesReady;
-      presetSelect.disabled = !resourcesReady || !presetFilesReady;
+      presetButton.disabled = !resourcesReady || !presetFilesReady;
     };
     const updateWebMidiButton = () => {
       if (!webMidiAccess) return;
@@ -674,17 +683,199 @@
       }
       updateWebMidiButton();
     };
+    let presetRootMenu;
+    const presetMenus = document.createElement('div');
+    document.body.append(presetMenus);
+    // Each open menu is stacked on the one that opened it, root first.
+    const openMenus = [];
+    const setPresetValue = value => {
+      presetValue = value;
+      presetButton.textContent = value ? value.replace(/\.py$/, '') : 'Presets…';
+    };
+    const buildPresetTree = paths => {
+      const root = { entries: [] };
+      for (const path of paths) {
+        const parts = path.split('/');
+        const label = parts.pop().replace(/\.py$/, '');
+        let node = root;
+        for (const part of parts) {
+          let folder = node.entries.find(entry => entry.folder === part);
+          if (!folder) node.entries.push(folder = { folder: part, entries: [] });
+          node = folder;
+        }
+        node.entries.push({ label, path });
+      }
+      return root;
+    };
+    const createPresetMenu = node => {
+      const menu = document.createElement('div');
+      menu.className = 'menu-list';
+      menu.setAttribute('role', 'menu');
+      menu.hidden = true;
+      for (const entry of node.entries) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'menu-item';
+        item.setAttribute('role', 'menuitem');
+        if (entry.path) {
+          item.textContent = entry.label;
+          item.dataset.preset = entry.path;
+          menu.append(item);
+          continue;
+        }
+        const submenu = createPresetMenu(entry);
+        item.classList.add('menu-folder');
+        item.setAttribute('aria-haspopup', 'menu');
+        item.setAttribute('aria-expanded', 'false');
+        item.textContent = entry.folder;
+        const holder = document.createElement('div');
+        holder.className = 'menu-sub';
+        holder.append(item, submenu);
+        menu.append(holder);
+      }
+      return menu;
+    };
+    const itemsOf = menu => [...menu.children]
+      .map(child => child.matches('.menu-item') ? child : child.firstElementChild);
+    const submenuOf = item => item.parentElement.querySelector(':scope > .menu-list');
+    const closeMenusFrom = depth => {
+      while (openMenus.length > depth) {
+        const { item, menu } = openMenus.pop();
+        menu.hidden = true;
+        item.setAttribute('aria-expanded', 'false');
+      }
+    };
+    const placeMenu = (menu, anchor, side) => {
+      const margin = 4;
+      const rect = anchor.getBoundingClientRect();
+      menu.style.maxHeight = '';
+      const measured = menu.getBoundingClientRect();
+      let { width, height } = measured;
+      let left = side === 'right' ? rect.right : rect.left;
+      let top = rect.top;
+      if (side === 'right') {
+        if (left + width > window.innerWidth - margin) left = rect.left - width;
+      } else {
+        const above = rect.top - margin * 2;
+        const below = window.innerHeight - rect.bottom - margin * 2;
+        const openAbove = above >= 160 || above >= below;
+        const room = openAbove ? above : below;
+        if (height > room) {
+          menu.style.maxHeight = `${room}px`;
+          height = room;
+        }
+        top = openAbove ? rect.top - height - margin : rect.bottom + margin;
+      }
+      menu.style.left = `${Math.max(margin, Math.min(left, window.innerWidth - width - margin))}px`;
+      menu.style.top = `${Math.max(margin, Math.min(top, window.innerHeight - height - margin))}px`;
+    };
+    const openSubmenu = item => {
+      const submenu = submenuOf(item);
+      const depth = openMenus.findIndex(entry => entry.menu.contains(item)) + 1;
+      closeMenusFrom(depth);
+      submenu.hidden = false;
+      item.setAttribute('aria-expanded', 'true');
+      openMenus.push({ item, menu: submenu });
+      placeMenu(submenu, item, 'right');
+    };
+    const openPresetMenu = () => {
+      presetRootMenu.hidden = false;
+      presetButton.setAttribute('aria-expanded', 'true');
+      openMenus.push({ item: presetButton, menu: presetRootMenu });
+      placeMenu(presetRootMenu, presetButton, 'above');
+    };
+    const focusItem = item => item?.focus();
+    presetButton.addEventListener('click', () => {
+      if (openMenus.length) closeMenusFrom(0);
+      else openPresetMenu();
+    });
+    presetButton.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        closeMenusFrom(0);
+        return;
+      }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      if (!openMenus.length) openPresetMenu();
+      const items = itemsOf(presetRootMenu);
+      focusItem(event.key === 'ArrowDown' ? items[0] : items.at(-1));
+    });
+    presetMenus.addEventListener('click', event => {
+      const item = event.target.closest('.menu-item');
+      if (!item) return;
+      if (item.dataset.preset) {
+        closeMenusFrom(0);
+        loadPreset(item.dataset.preset);
+        return;
+      }
+      const depth = openMenus.findIndex(entry => entry.item === item);
+      if (depth >= 0) closeMenusFrom(depth);
+      else openSubmenu(item);
+    });
+    presetMenus.addEventListener('pointerover', event => {
+      if (event.pointerType !== 'mouse') return;
+      const item = event.target.closest('.menu-item');
+      if (!item) return;
+      const depth = openMenus.findIndex(entry => entry.menu === item.closest('.menu-list'));
+      if (depth < 0) return;
+      if (submenuOf(item)) {
+        if (openMenus[depth + 1]?.item !== item) openSubmenu(item);
+      } else {
+        closeMenusFrom(depth + 1);
+      }
+    });
+    presetMenus.addEventListener('keydown', event => {
+      const item = event.target.closest('.menu-item');
+      if (!item) return;
+      const menu = item.closest('.menu-list');
+      const items = itemsOf(menu);
+      const index = items.indexOf(item);
+      const depth = openMenus.findIndex(entry => entry.menu === menu);
+      const actions = {
+        ArrowDown: () => focusItem(items[(index + 1) % items.length]),
+        ArrowUp: () => focusItem(items[(index - 1 + items.length) % items.length]),
+        Home: () => focusItem(items[0]),
+        End: () => focusItem(items.at(-1)),
+        ArrowRight: () => {
+          if (!submenuOf(item)) return;
+          openSubmenu(item);
+          focusItem(itemsOf(submenuOf(item))[0]);
+        },
+        ArrowLeft: () => {
+          if (depth < 1) return;
+          const opener = openMenus[depth].item;
+          closeMenusFrom(depth);
+          opener.focus();
+        },
+        Escape: () => {
+          closeMenusFrom(0);
+          presetButton.focus();
+        },
+        Tab: () => {
+          closeMenusFrom(0);
+          presetButton.focus();
+        },
+      };
+      const action = actions[event.key];
+      if (!action) return;
+      event.preventDefault();
+      action();
+    });
+    document.addEventListener('pointerdown', event => {
+      if (!openMenus.length) return;
+      if (!presetButton.contains(event.target) && !presetMenus.contains(event.target)) closeMenusFrom(0);
+    });
+    document.addEventListener('scroll', event => {
+      if (openMenus.length && !presetMenus.contains(event.target)) closeMenusFrom(0);
+    }, true);
+    window.addEventListener('resize', () => closeMenusFrom(0));
     const loadPresets = async () => {
       try {
         const response = await fetch('./presets.json');
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const presets = await response.json();
-        for (const preset of presets) {
-          const option = document.createElement('option');
-          option.value = preset;
-          option.textContent = preset.replace(/\.py$/, '');
-          presetSelect.append(option);
-        }
+        presetRootMenu = createPresetMenu(buildPresetTree(presets));
+        presetMenus.append(presetRootMenu);
         presetFilesReady = presets.length > 0;
         updateActionAvailability();
         return presets;
@@ -1581,7 +1772,7 @@
         catch { return; }
       }
       let compiled;
-      try { compiled = await python.compile(editor.value, message => { status.textContent = message; }); }
+      try { compiled = await python.compile(editor.value, patchFilename(), message => { status.textContent = message; }); }
       catch (cause) { showError(`Python patch error: ${cause.message}`); status.textContent = 'Python error'; return; }
       showWarnings(compiled.warnings);
       const parsed = JSON.parse(compiled.graph);
@@ -1641,7 +1832,7 @@
     };
 
     const savePatch = async () => {
-      const filename = presetSelect.value || 'patch.py';
+      const filename = presetValue || 'patch.py';
       try {
         if ('showSaveFilePicker' in window) {
           const fileHandle = await window.showSaveFilePicker({
@@ -1672,7 +1863,7 @@
         const response = await fetch(presetUrl);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         editor.value = await response.text();
-        presetSelect.value = preset;
+        setPresetValue(preset);
         if (updateURL) {
           const url = new URL(window.location.href);
           url.searchParams.set('preset', preset);
@@ -1710,10 +1901,6 @@
         webMidiButton.setAttribute('aria-label', 'Enable MIDI');
         showError(`Could not enable Web MIDI: ${cause.message || cause}`);
       }
-    });
-    presetSelect.addEventListener('change', async () => {
-      if (!presetSelect.value) return;
-      await loadPreset(presetSelect.value);
     });
     const runtimeReady = python.prepare(message => { status.textContent = message; })
     .then(() => {

@@ -3,10 +3,10 @@ import audioVM
 vm = audioVM.VM()
 midi = vm.midi()
 
-pBias = vm.control("bias", 0.2, range=[0,1])
-pSharp = vm.control("sharp", 0.1, range=[0,1])
+pBias = vm.control("bias", 0.5, range=[0,1])
+pSharp = vm.control("sharp", 0.25, range=[0,1])
 pDecay = vm.control("decay", 2, [0.1, 5])
-pClean = vm.control("body", 0.1, range=[0, 0.5])
+pClean = vm.control("body", 0.125, range=[0, 0.5])
 
 release = 0.05
 fade = 5
