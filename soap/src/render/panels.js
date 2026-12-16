@@ -1,0 +1,109 @@
+import { CIRCLE, CIRCLE_RATIO, LABEL_COLOR, LABEL_SIZE, FONT, TRACK_NUM_SIZE, INACTIVE_ALPHA, KINDS, PRESETS, METER_W, METER_H, RED } from '../config.js';
+import { state, PROPS } from '../state.js';
+import { home } from '../keyboard.js';
+import { ctx } from './canvas.js';
+import { dot } from './glyphs.js';
+
+export function drawMeter(x, y, lv) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, METER_W, METER_H, METER_W / 2);
+  ctx.fillStyle = CIRCLE;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = RED;
+  ctx.fillRect(x, y + METER_H * (1 - lv), METER_W, METER_H * lv);
+  ctx.restore();
+}
+export function drawMaster(x0, w, oy, cell, r) {
+  const cx = x0 + w / 2, fs = Math.max(11, cell * 0.6), lh = fs * 2.2, bw = Math.min(w * 0.4, fs * 8);
+  ctx.textBaseline = 'middle';
+  PROPS.forEach((p, i) => {
+    const y = innerHeight / 2 + (i - (PROPS.length - 1) / 2) * lh, sel = i === state.propSel;
+    if (sel) {
+      ctx.fillStyle = CIRCLE;
+      ctx.beginPath();
+      ctx.roundRect(cx - bw - fs, y - lh * 0.4, 2 * (bw + fs), lh * 0.8, lh * 0.4);
+      ctx.fill();
+    }
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.font = (sel ? 'bold ' : '') + fs + 'px ' + FONT;
+    ctx.textAlign = 'left';
+    ctx.fillText(p.name, cx - bw, y);
+    ctx.textAlign = 'right';
+    ctx.fillText(p.get() + (p.unit || ''), cx + bw, y);
+  });
+  ctx.font = TRACK_NUM_SIZE + 'px ' + FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText('master', cx, innerHeight - 8);
+}
+export function drawPicker(t, x0, w, cell) {
+  const H = innerHeight, fs = Math.max(11, cell * 0.6), lh = fs * 2, colW = Math.min(w / 3, fs * 9);
+  const rows = 1 + Math.max(...KINDS.map(k => PRESETS[k].length));
+  const y0 = H / 2 - rows * lh / 2 + lh / 2;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  KINDS.forEach((kind, c) => {
+    const cx = x0 + w / 2 + (c - 1) * colW;
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.font = 'bold ' + fs + 'px ' + FONT;
+    ctx.fillText(kind, cx, y0);
+    PRESETS[kind].forEach((p, r) => {
+      const y = y0 + (r + 1) * lh, sel = t.pick.col === c && t.pick.row === r;
+      if (sel) {
+        ctx.fillStyle = CIRCLE;
+        ctx.beginPath();
+        ctx.roundRect(cx - colW * 0.45, y - lh * 0.4, colW * 0.9, lh * 0.8, lh * 0.4);
+        ctx.fill();
+      }
+      ctx.fillStyle = LABEL_COLOR;
+      ctx.font = (sel ? 'bold ' : '') + fs + 'px ' + FONT;
+      ctx.fillText(p.name, cx, y);
+    });
+  });
+  const S = cell * 16, ox = x0 + (w - S) / 2, oy = (H - S) / 2;
+  const kind = KINDS[t.pick.col], preset = PRESETS[kind][t.pick.row];
+  const nc = kind === 'kit' ? preset.n : home.length, off = (16 - nc) / 2;
+  drawLabels(ox, oy + S, cell, nc, off, kind !== 'kit');
+}
+export function drawLabels(ox, bottom, cell, nc, off, roots) {
+  const fs = cell * LABEL_SIZE, y = bottom + cell * 0.5;
+  const bold = 'bold ' + fs + 'px ' + FONT, plain = fs + 'px ' + FONT;
+  const t = state.tracks[state.cur];
+  ctx.fillStyle = LABEL_COLOR;
+  ctx.textBaseline = 'middle';
+  const word = (s, cx) => {
+    ctx.textAlign = 'left';
+    ctx.font = bold;
+    const a = ctx.measureText(s[0]).width;
+    ctx.font = plain;
+    const b = ctx.measureText(s.slice(1)).width;
+    const x = cx - (a + b) / 2;
+    ctx.font = bold;
+    ctx.fillText(s[0], x, y);
+    ctx.font = plain;
+    ctx.fillText(s.slice(1), x + a, y);
+  };
+  if (state.meta) {
+    word('Record', ox + cell * 2.5);
+    if (state.tracks[state.cur].buffer.length) word('Keep', ox + cell * 6.5);
+    word('Erase', ox + cell * 10.5);
+    word('Duplicate', ox + cell * 14.5);
+  } else {
+    ctx.textAlign = 'center';
+    ctx.font = plain;
+    ctx.globalAlpha = state.mode === 2 ? 1 : INACTIVE_ALPHA;    home.slice(0, nc).forEach((hk, k) => {
+      const x = ox + (off + k + 0.5) * cell, a = ctx.globalAlpha;
+      if (roots && ((((k + 7 * t.oct + t.sh) % 7) + 7) % 7) === 0) {
+        ctx.globalAlpha = a * 0.5;
+        dot(x, y, cell * CIRCLE_RATIO, CIRCLE);
+        ctx.globalAlpha = a;
+      }
+      if (state.held[hk.code]) dot(x, y, cell * CIRCLE_RATIO, CIRCLE);
+      ctx.fillStyle = LABEL_COLOR;
+      ctx.fillText(hk.label, x, y);
+    });
+    ctx.globalAlpha = 1;
+  }
+}

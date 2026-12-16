@@ -1,0 +1,46 @@
+import { TRACK_COLORS } from './config.js';
+import { state } from './state.js';
+import { initKeyboard } from './keyboard.js';
+import { initInput } from './input.js';
+import { resize } from './render/canvas.js';
+import { draw } from './render/tracks.js';
+import { updateMeters } from './audio.js';
+import { trimPatterns, dedupeStarts, eraseAt, triggerStep } from './pattern.js';
+
+document.documentElement.style.setProperty('--bg', TRACK_COLORS[0]);
+initKeyboard();
+addEventListener('resize', resize);
+resize();
+initInput();
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  updateMeters(state.tracks, dt);
+  for (const t of state.tracks) {
+    if (t.master) continue;
+    trimPatterns(t);
+    if (t.sound && t.sound.kind === 'mono') for (const p of t.patterns) { dedupeStarts(p.notes); dedupeStarts(p.buffer); }
+  }
+  if (state.eStart && ((state.eHeld && state.meta) || state.bs) && now - state.eStart >= 500) {
+    const t = state.tracks[state.cur];
+    t.notes = [];
+    t.buffer = [];
+    state.eStart = 0;
+  }
+  if (state.playing) {
+    const old = Math.floor(state.pos);
+    state.pos = (state.pos + dt * state.bpm / 15) % 16;
+    const cur2 = Math.floor(state.pos);
+    if (cur2 < old) state.fresh = true;
+    if (cur2 !== old) {
+      if ((state.eHeld && state.meta) || state.bs) eraseAt(cur2);
+      if (cur2 % 2 && state.swing > 0) setTimeout(() => triggerStep(cur2), state.swing / 100 * 0.5 * 15000 / state.bpm);
+      else triggerStep(cur2);
+    }
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

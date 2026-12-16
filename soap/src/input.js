@@ -1,0 +1,237 @@
+import { MIDDLE, KINDS, PRESETS } from './config.js';
+import { home, setKey } from './keyboard.js';
+import { state, PROPS, newTrack } from './state.js';
+import { tone, release, allOff, audio, audition } from './audio.js';
+import { eraseNow, addNote, isMono, endOf, triggerStep } from './pattern.js';
+
+// The key left of 1. On Mac ISO keyboards it reports IntlBackslash, and the key left of Z reports
+// Backquote, so the character it types (never < > |) is used to tell them apart.
+function zeroKey(e) {
+  return (e.code === 'Backquote' || e.code === 'IntlBackslash') && !'<>|'.includes(e.key);
+}
+function updateMeta(e) { state.meta = e.ctrlKey || e.altKey || e.metaKey; } // shift is not a meta key
+
+function onKeydown(e) {
+  updateMeta(e);
+  if (!state.meta && MIDDLE.includes(e.code) && e.key.length === 1) setKey(e.code, e.key.toUpperCase());
+  // any interaction other than playing notes (or meta + K, which keeps them) drops the captured notes
+  const modifier = /^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code);
+  const isNote = !state.meta && home.some(x => x.code === e.code);
+  if (!modifier && !isNote && !(state.meta && e.code === 'KeyK')) for (const x of state.tracks) for (const p of x.patterns) p.buffer = [];
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (e.repeat) return;
+    audio();
+    state.playing = !state.playing;
+    if (state.playing) { state.sel = null; if (state.pos === 0) state.fresh = true; }
+    else { allOff(); state.pos = Math.floor(state.pos); }
+    if (state.playing && state.pos % 1 === 0) triggerStep(state.pos);
+    return;
+  }
+  const t = state.tracks[state.cur];
+  if (e.code === 'Escape') {
+    if (state.sel) { state.sel = null; return; }
+    if (t.master) return;
+    if (!t.sound) {
+      if (state.tracks.length > 2) { state.tracks.splice(state.cur, 1); state.cur = Math.max(0, state.cur - 1); }
+    } else if (t.picking) t.picking = false;
+    else if (t.pat > 0 && t.pat === t.patterns.length - 1 && !t.notes.length && !t.buffer.length) {
+      t.patterns.pop();
+      t.pat--;
+    }
+    return;
+  }
+  if (e.code === 'Backspace') {
+    // alias for meta + E
+    e.preventDefault();
+    state.bs = true;
+    if (!e.repeat) { eraseNow(); state.eStart = performance.now(); }
+    return;
+  }
+  if (state.meta) {
+    const c = e.code;
+    if (['KeyK','KeyR','KeyE','KeyD','ArrowUp','ArrowDown'].includes(c)) e.preventDefault();
+    if (e.repeat && ['KeyK','KeyR','KeyD'].includes(c)) return;
+    if (c === 'KeyK') { for (const n of t.buffer) addNote(t.notes, n); t.buffer = []; }
+    else if (c === 'KeyR') state.recording = !state.recording;
+    else if (c === 'KeyD') {
+      if (!t.master) {
+        const copy = t.notes.map(n => ({ ...n })), P = t.patterns, last = P[P.length - 1];
+        if (!last.notes.length && !last.buffer.length) last.notes = copy; // fill the spare pattern
+        else if (P.length < 16) P.push({ notes: copy, buffer: [] });
+        else return;
+        t.pat = P.length - 1;
+      }
+    }
+    else if (c === 'KeyE') {
+      state.eHeld = true;
+      if (!e.repeat) { eraseNow(); state.eStart = performance.now(); }
+    }
+    else if (c === 'ArrowUp' || c === 'ArrowDown') state.mode = Math.max(0, Math.min(2, state.mode + (c === 'ArrowDown' ? 1 : -1)));
+    return;
+  }
+  if (!t.master && (!t.sound || t.picking)) {
+    const p = t.pick;
+    if (e.code.startsWith('Arrow')) {
+      e.preventDefault();
+      if (e.code === 'ArrowLeft') p.col = Math.max(0, p.col - 1);
+      else if (e.code === 'ArrowRight') p.col = Math.min(2, p.col + 1);
+      else p.row += e.code === 'ArrowDown' ? 1 : -1;
+      p.row = Math.max(0, Math.min(PRESETS[KINDS[p.col]].length - 1, p.row));
+      return;
+    }
+    if (e.code === 'Enter') {
+      e.preventDefault();
+      if (!e.repeat) {
+        const kind = KINDS[p.col];
+        t.sound = { kind, ...PRESETS[kind][p.row] };
+        t.picking = false;
+        if (kind === 'kit') t.oct = 0;
+      }
+      return;
+    }
+    if (e.code === 'KeyZ' || e.code === 'KeyX') {
+      if (!e.repeat && KINDS[p.col] !== 'kit') {
+        const d = e.code === 'KeyX' ? 1 : -1;
+        if (e.shiftKey) t.sh = Math.max(-6, Math.min(6, t.sh + d)); // shift: one scale step
+        else t.oct = Math.max(-3, Math.min(3, t.oct + d));
+      }
+      return;
+    }
+    if (!/^(Digit|Numpad)\d$/.test(e.code) && !zeroKey(e)) {
+      // home-row keys audition the highlighted sound without selecting it
+      const k = home.findIndex(x => x.code === e.code);
+      const kind = KINDS[p.col], preset = PRESETS[kind][p.row];
+      if (k >= 0 && !e.repeat && !state.held[e.code] && !(kind === 'kit' && k >= preset.n)) {
+        const h = audition({ kind, ...preset }, kind === 'kit' ? k : k + 7 * t.oct + t.sh);
+        h.track = null;
+        h.rec = false;
+        state.held[e.code] = h;
+      }
+      return;
+    }
+  } else if (e.code === 'Enter' && !t.master) {
+    e.preventDefault();
+    if (!e.repeat) t.picking = true;
+    return;
+  }
+  if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+    e.preventDefault();
+    if (state.mode === 2 && t.master) {
+      // master track: ← → change the selected property
+      const p = PROPS[state.propSel];
+      p.set(Math.max(p.min, Math.min(p.max, p.get() + (e.code === 'ArrowRight' ? p.step : -p.step))));
+      return;
+    }
+    if (e.repeat) return;
+    if (state.mode === 0) {
+      if (e.code === 'ArrowLeft') state.cur = Math.max(0, state.cur - 1);
+      else { if (state.cur === state.tracks.length - 1) newTrack(); state.cur++; }
+    } else if (state.mode === 1 && !t.master) {
+      if (e.code === 'ArrowLeft') t.pat = Math.max(0, t.pat - 1);
+      else {
+        if (t.pat === t.patterns.length - 1 && t.patterns.length < 16 && (t.notes.length || t.buffer.length)) t.patterns.push({ notes: [], buffer: [] });
+        t.pat = Math.min(t.patterns.length - 1, t.pat + 1);
+      }
+    }
+    return;
+  }
+  if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+    e.preventDefault();
+    state.mode = 2; // ↑ ↓ always edit
+    if (t.master) {
+      state.propSel = Math.max(0, Math.min(PROPS.length - 1, state.propSel + (e.code === 'ArrowDown' ? 1 : -1)));
+      return;
+    }
+    if (e.shiftKey && !state.playing && !Object.keys(state.held).length) {
+      // shift + ↑ ↓ while paused: extend a row selection from the marker
+      const r = Math.floor(state.pos);
+      if (!state.sel) state.sel = { a: r, b: r };
+      state.sel.b = Math.max(0, Math.min(15, r + (e.code === 'ArrowDown' ? 1 : -1)));
+      state.pos = state.sel.b;
+      return;
+    }
+    if (!state.playing) {
+      const d = e.code === 'ArrowDown' ? 1 : -1, hs = Object.values(state.held);
+      if (hs.length) {
+        // held keys: the arrows draw their notes from the original row, length = distance moved
+        for (const h of hs) {
+          if (h.es === undefined) {
+            // a held key picks up the note in its column that the marker overlaps, if any
+            const r = Math.floor(state.pos);
+            h.note = h.track.notes.find(n => n.deg === h.deg && n.start <= r && r < endOf(h.track.notes, n, isMono(h.track))) || null;
+            h.es = h.note ? h.note.start : r;
+            h.len = h.note ? h.note.len : 0;
+            h.rel = !!h.note;
+          }
+          h.len = Math.max(0, Math.min(16 - h.es, h.len + d));
+          const list = h.track.notes;
+          if (h.note) {
+            const i = list.indexOf(h.note);
+            if (i >= 0) list.splice(i, 1);
+            h.note = null;
+          }
+          if (h.len > 0) {
+            h.note = { deg: h.deg, start: h.es, len: h.len };
+            addNote(list, h.note, isMono(h.track));
+          }
+        }
+        state.pos = hs.some(h => h.rel) ? (Math.floor(state.pos) + d + 16) % 16 : (hs[0].es + hs[0].len) % 16;
+      } else state.pos = (Math.floor(state.pos) + d + 16) % 16;
+    }
+    return;
+  }
+  if (t.master && !/^(Digit|Numpad)\d$/.test(e.code) && !zeroKey(e)) return;
+  if (e.code === 'KeyZ' || e.code === 'KeyX') {
+    if (!e.repeat && t.sound.kind !== 'kit') {
+      const d = e.code === 'KeyX' ? 1 : -1;
+      if (e.shiftKey) t.sh = Math.max(-6, Math.min(6, t.sh + d)); // shift: one scale step
+      else t.oct = Math.max(-3, Math.min(3, t.oct + d));
+    }
+    return;
+  }
+  const d = /^(?:Digit|Numpad)(\d)$/.exec(e.code) || (zeroKey(e) ? [null, '0'] : null); // the key left of 1 is an alias for 0
+  if (d) {
+    const i = +d[1];
+    if (i < state.tracks.length) state.cur = i;
+    else {
+      // an unused number creates a new track (or goes to the one still waiting for a sound)
+      if (state.tracks[state.tracks.length - 1].sound) newTrack();
+      state.cur = state.tracks.length - 1;
+    }
+    return;
+  }
+  const k = home.findIndex(x => x.code === e.code);
+  if (k < 0 || e.repeat || state.held[e.code] || (t.sound.kind === 'kit' && k >= t.sound.n)) return;
+  state.mode = 2; // playing a note switches to pattern-edit
+  const h = tone(k + 7 * t.oct + t.sh, 0, t);
+  h.track = t;
+  h.rec = state.playing;
+  if (state.playing) {
+    if (state.fresh) { for (const x of state.tracks) x.buffer = []; state.fresh = false; }
+    h.onset = state.pos;
+  }
+  h.t0 = performance.now();
+  state.held[e.code] = h;
+}
+
+function onKeyup(e) {
+  updateMeta(e);
+  if (e.code === 'KeyE') { state.eHeld = false; state.eStart = 0; }
+  if (e.code === 'Backspace') { state.bs = false; state.eStart = 0; }
+  const h = state.held[e.code];
+  if (!h) return;
+  delete state.held[e.code];
+  release(h);
+  if (!h.rec) return;
+  const steps = (performance.now() - h.t0) / 1000 * state.bpm / 15;
+  const start = Math.round(h.onset) % 16;
+  const len = Math.max(1, Math.min(16 - start, Math.round(steps)));
+  addNote(state.recording ? h.track.notes : h.track.buffer, { deg: h.deg, start, len }, isMono(h.track));
+}
+
+export function initInput() {
+  addEventListener('keydown', onKeydown);
+  addEventListener('keyup', onKeyup);
+  addEventListener('blur', () => { state.meta = false; state.eHeld = false; state.eStart = 0; state.bs = false; });
+}
