@@ -39,8 +39,9 @@ function frame(now) {
       if (step === oldStep) continue;
       const local = ((step % p.steps) + p.steps) % p.steps;
       if (t === state.tracks[state.cur] && ((state.eHeld && state.meta) || state.bs)) eraseAt(local);
-      if (local % 2 && state.swing > 0) setTimeout(() => triggerStep(t, local), state.swing / 100 * 0.5 * 60000 / state.bpm / p.rate);
-      else triggerStep(t, local);
+      const hitBeat = state.beat;
+      if (local % 2 && state.swing > 0) setTimeout(() => triggerStep(t, local, hitBeat), state.swing / 100 * 0.5 * 60000 / state.bpm / p.rate);
+      else triggerStep(t, local, hitBeat);
       if (t === state.tracks[state.cur] && local === 0) state.fresh = true;
     }
   }

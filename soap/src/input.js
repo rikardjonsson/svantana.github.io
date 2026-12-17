@@ -1,8 +1,8 @@
 import { MIDDLE, KINDS, PRESETS, RATES } from './config.js';
 import { home, setKey } from './keyboard.js';
-import { state, PROPS, newTrack, mkPattern } from './state.js';
+import { state, PROPS, newTrack } from './state.js';
 import { tone, release, allOff, audio, audition } from './audio.js';
-import { eraseNow, addNote, isMono, endOf, triggerStep, patternOf, rowOf, setRow, setSteps } from './pattern.js';
+import { eraseNow, addNote, isMono, isMetaTrack, isMelodic, transposeAt, endOf, triggerStep, patternOf, rowOf, setRow, setSteps, makePattern, isEmptyPattern, patternDefaults } from './pattern.js';
 
 // The key left of 1. On Mac ISO keyboards it reports IntlBackslash, and the key left of Z reports
 // Backquote, so the character it types (never < > |) is used to tell them apart.
@@ -59,7 +59,7 @@ function onKeydown(e) {
     if (!t.sound) {
       if (state.tracks.length > 2) { state.tracks.splice(state.cur, 1); state.cur = Math.max(0, state.cur - 1); }
     } else if (t.picking) t.picking = false;
-    else if (t.pat > 0 && t.pat === t.patterns.length - 1 && !t.notes.length && !t.buffer.length && t.patterns[t.pat].steps === 16 && t.patterns[t.pat].rate === 4) {
+    else if (t.pat > 0 && t.pat === t.patterns.length - 1 && isEmptyPattern(t, t.patterns[t.pat])) {
       t.patterns.pop();
       t.pat--;
     }
@@ -80,12 +80,12 @@ function onKeydown(e) {
     else if (c === 'KeyR') state.recording = !state.recording;
     else if (c === 'KeyD') {
       if (!t.master) {
-        const src = patternOf(t), copy = mkPattern(src.notes.map(n => ({ ...n })));
+        const src = patternOf(t), copy = makePattern(t, src.notes.map(n => ({ ...n })));
         copy.steps = src.steps;
         copy.rate = src.rate;
         const P = t.patterns, last = P[P.length - 1];
         // fill the spare pattern, unless it was given its own properties
-        if (!last.notes.length && !last.buffer.length && last.steps === 16 && last.rate === 4) P[P.length - 1] = copy;
+        if (isEmptyPattern(t, last)) P[P.length - 1] = copy;
         else if (P.length < 16) P.push(copy);
         else return;
         t.pat = P.length - 1;
@@ -116,7 +116,7 @@ function onKeydown(e) {
     if (e.code.startsWith('Arrow')) {
       e.preventDefault();
       if (e.code === 'ArrowLeft') p.col = Math.max(0, p.col - 1);
-      else if (e.code === 'ArrowRight') p.col = Math.min(2, p.col + 1);
+      else if (e.code === 'ArrowRight') p.col = Math.min(KINDS.length - 1, p.col + 1);
       else p.row += e.code === 'ArrowDown' ? 1 : -1;
       p.row = Math.max(0, Math.min(PRESETS[KINDS[p.col]].length - 1, p.row));
       return;
@@ -129,6 +129,13 @@ function onKeydown(e) {
         t.picking = false;
         state.patProp = -1;
         if (kind === 'kit') t.oct = 0;
+        if (kind === 'meta') {
+          t.oct = 0; t.sh = 0;
+          // convert untouched default patterns to the meta track's initial properties
+          const d = patternDefaults(t);
+          for (const pp of t.patterns)
+            if (!pp.notes.length && !pp.buffer.length && pp.steps === 16 && pp.rate === 4) Object.assign(pp, d);
+        }
       }
       return;
     }
@@ -144,7 +151,7 @@ function onKeydown(e) {
       // home-row keys audition the highlighted sound without selecting it
       const k = home.findIndex(x => x.code === e.code);
       const kind = KINDS[p.col], preset = PRESETS[kind][p.row];
-      if (k >= 0 && !e.repeat && !state.held[e.code] && !(kind === 'kit' && k >= preset.n)) {
+      if (kind !== 'meta' && k >= 0 && !e.repeat && !state.held[e.code] && !(kind === 'kit' && k >= preset.n)) {
         const h = audition({ kind, ...preset }, kind === 'kit' ? k : k + 7 * t.oct + t.sh);
         h.track = null;
         h.rec = false;
@@ -173,7 +180,7 @@ function onKeydown(e) {
     } else if (state.mode === 1 && !t.master) {
       if (e.code === 'ArrowLeft') t.pat = Math.max(0, t.pat - 1);
       else {
-        if (t.pat === t.patterns.length - 1 && t.patterns.length < 16 && (t.notes.length || t.buffer.length)) t.patterns.push(mkPattern());
+        if (t.pat === t.patterns.length - 1 && t.patterns.length < 16 && (t.notes.length || t.buffer.length)) t.patterns.push(makePattern(t));
         t.pat = Math.min(t.patterns.length - 1, t.pat + 1);
       }
       state.patProp = -1;
@@ -255,7 +262,10 @@ function onKeydown(e) {
   const k = home.findIndex(x => x.code === e.code);
   if (k < 0 || e.repeat || state.held[e.code] || (t.sound.kind === 'kit' && k >= t.sound.n)) return;
   state.mode = 2; // playing a note switches to pattern-edit
-  const h = tone(k + 7 * t.oct + t.sh, 0, t);
+  const deg = k + 7 * t.oct + t.sh;
+  const shift = isMelodic(t) ? transposeAt(state.beat) : 0;
+  const h = isMetaTrack(t) ? { once: true, oscs: [] } : tone(deg + shift, 0, t);
+  h.deg = deg;
   h.track = t;
   h.rec = state.playing;
   if (state.playing) {

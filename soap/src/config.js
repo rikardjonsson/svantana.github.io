@@ -36,7 +36,8 @@ export const MIDDLE = ['KeyA','KeyS','KeyD','KeyF','KeyG','KeyH','KeyJ','KeyK','
 export const DEFAULT_LABEL = { Semicolon: '□', Quote: '□', Backslash: '□' };
 
 // Sound presets (kit: p = pitch multiplier, d = decay multiplier)
-export const KINDS = ['mono', 'poly', 'kit'];
+// Meta tracks are not sound generators; they control other tracks.
+export const KINDS = ['mono', 'poly', 'kit', 'meta'];
 export const PRESETS = {
   mono: [
     { name: 'Sine', wave: 'sine', a: 0.01, r: 0.08 },
@@ -54,5 +55,8 @@ export const PRESETS = {
     { name: '808', n: 8, p: 1, d: 1.4 },
     { name: 'Acoustic', n: 9, p: 1.5, d: 0.8 },
     { name: 'Lo-fi', n: 5, p: 0.8, d: 0.6 }
+  ],
+  meta: [
+    { name: 'Transpose', control: 'transpose' }
   ]
 };

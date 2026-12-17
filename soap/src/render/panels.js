@@ -62,13 +62,13 @@ export function drawPatternProps(p, right, oy, cell, r) {
   });
 }
 export function drawPicker(t, x0, w, cell) {
-  const H = innerHeight, fs = Math.max(11, cell * 0.6), lh = fs * 2, colW = Math.min(w / 3, fs * 9);
+  const H = innerHeight, fs = Math.max(11, cell * 0.6), lh = fs * 2, colW = Math.min(w / KINDS.length, fs * 9);
   const rows = 1 + Math.max(...KINDS.map(k => PRESETS[k].length));
   const y0 = H / 2 - rows * lh / 2 + lh / 2;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   KINDS.forEach((kind, c) => {
-    const cx = x0 + w / 2 + (c - 1) * colW;
+    const cx = x0 + w / 2 + (c - (KINDS.length - 1) / 2) * colW;
     ctx.fillStyle = LABEL_COLOR;
     ctx.font = 'bold ' + fs + 'px ' + FONT;
     ctx.fillText(kind, cx, y0);

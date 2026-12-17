@@ -1,9 +1,20 @@
-import { state, mkPattern } from './state.js';
+import { state } from './state.js';
 import { tone } from './audio.js';
 
 export const isMono = t => !!t.sound && t.sound.kind === 'mono';
+export const isMelodic = t => !!t.sound && (t.sound.kind === 'mono' || t.sound.kind === 'poly');
+export const isMetaTrack = t => !!t.sound && t.sound.kind === 'meta';
+export const isTransposeTrack = t => isMetaTrack(t) && t.sound.control === 'transpose';
 export const patternOf = t => t.patterns[t.pat];
-export const isEmptyPattern = p => !p.notes.length && !p.buffer.length && p.steps === 16 && p.rate === 4;
+export const patternDefaults = t => isTransposeTrack(t) ? { steps: 4, rate: 1 / 4 } : { steps: 16, rate: 4 };
+export function makePattern(t, notes = [], buffer = []) {
+  const d = patternDefaults(t);
+  return { notes, buffer, steps: d.steps, rate: d.rate };
+}
+export function isEmptyPattern(t, p) {
+  const d = patternDefaults(t);
+  return !p.notes.length && !p.buffer.length && p.steps === d.steps && p.rate === d.rate;
+}
 // End row of a note; on mono tracks it ends where the next onset inside it begins
 export function endOf(list, n, mono) {
   const m = mono ? cutBy(list, n) : null;
@@ -33,10 +44,10 @@ export function cutBy(list, n) {
 }
 // Keep exactly one spare empty pattern at the end of each track's list
 export function trimPatterns(t) {
-  const empty = p => !p.notes.length && !p.buffer.length && p.steps === 16 && p.rate === 4;
+  const empty = p => isEmptyPattern(t, p);
   const P = t.patterns;
   while (P.length > 1 && empty(P[P.length - 1]) && empty(P[P.length - 2])) P.pop();
-  if (!empty(P[P.length - 1]) && P.length < 16) P.push(mkPattern());
+  if (!empty(P[P.length - 1]) && P.length < 16) P.push(makePattern(t));
   if (t.pat > P.length - 1) t.pat = P.length - 1;
 }
 // Current playhead position of a track, in beats and in local steps
@@ -79,12 +90,38 @@ export function eraseNow() {
     if (!t.master) eraseAt(rowOf(t));
   }
 }
-export function triggerStep(t, step) {
-  if (!t.sound) return;
+// A transpose step moves around the diatonic circle of thirds: one scale-step of the
+// sequencer grid is one third (+2 scale degrees), wrapping around the 7-note circle.
+// Octave columns keep their octave offset.
+export function thirdShift(deg) {
+  const oct = Math.floor(deg / 7), pc = deg - oct * 7;
+  return oct * 7 + (pc * 2) % 7;
+}
+// Transpose notes held live on a transpose track
+export function liveTranspose() {
+  let shift = 0;
+  for (const h of Object.values(state.held))
+    if (h.track && isTransposeTrack(h.track)) shift += thirdShift(h.deg);
+  return shift;
+}
+// Sum of active transpose notes across all transpose meta tracks at a global beat
+export function transposeAt(beat = state.beat) {
+  let shift = liveTranspose();
+  for (const t of state.tracks) {
+    if (!isTransposeTrack(t)) continue;
+    const p = patternOf(t), pos = localPos(t, beat);
+    for (const n of p.notes)
+      if (n.start <= pos && pos < n.start + n.len) shift += thirdShift(n.deg);
+  }
+  return shift;
+}
+export function triggerStep(t, step, beat = state.beat) {
+  if (!t.sound || isMetaTrack(t)) return;
   const p = patternOf(t), sec = 60 / state.bpm / p.rate;
+  const shift = isMelodic(t) ? transposeAt(beat) : 0;
   for (const n of p.notes) {
     if (n.start !== step) continue;
     const m = t.sound.kind === 'mono' ? cutBy(p.notes, n) : null;
-    tone(n.deg, (m ? m.start - n.start : n.len) * sec, t);
+    tone(n.deg + shift, (m ? m.start - n.start : n.len) * sec, t);
   }
 }
