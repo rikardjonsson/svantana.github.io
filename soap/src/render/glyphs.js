@@ -23,11 +23,13 @@ export function dot(x, y, r, fill) {
 }
 // Notes of a list; on mono tracks a cut-off note ends where the note that cuts it begins,
 // joined to it by a horizontal bar on the boundary between the two rows
-export function drawNotes(list, alpha, t, ox, oy, cell, r) {
+export function drawNotes(list, alpha, t, ox, oy, cell, r, steps = 16) {
   const mono = t.sound && t.sound.kind === 'mono';
   for (const n of list) {
+    if (n.start >= steps) continue;
+    const maxLen = Math.min(n.len, steps - n.start);
     const m = mono ? cutBy(list, n) : null;
-    if (!m) { capsule(n, alpha, t, ox, oy, cell, r); continue; }
+    if (!m || m.start >= n.start + maxLen) { capsule({ ...n, len: maxLen }, alpha, t, ox, oy, cell, r); continue; }
     capsule({ deg: n.deg, start: n.start, len: m.start - n.start }, alpha, t, ox, oy, cell, r);
     const y = oy + m.start * cell;
     const x1 = ox + (colOf(t, n.deg) + 0.5) * cell, x2 = ox + (colOf(t, m.deg) + 0.5) * cell;

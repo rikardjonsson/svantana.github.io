@@ -23,6 +23,11 @@ export const OUTER_RADIUS = 1;            // radius of the outer arcs of the ben
 export const ROW_LINE_WIDTH = 0.3;        // thickness of the line through rows 1, 5, 9, 13, as a fraction of the cell size
 export const FONT = 'ui-monospace, Menlo, Consolas, monospace';
 
+// Pattern properties: rows per beat, and the legal rates (steps per beat)
+export const RATES = [1 / 8, 1 / 4, 1 / 2, 1, 2, 3, 4, 6, 8];
+export const RATE_LABELS = ['1/8', '1/4', '1/2', '1', '2', '3', '4', '6', '8'];
+export const rateLabel = v => RATE_LABELS[RATES.indexOf(v)] || String(v);
+
 export const SCALE = [0, 2, 4, 5, 7, 9, 11];
 // Middle keyboard row, left to right. Labels and extra keys are learned from the browser's layout map
 // where it has one, and from keys the user presses. The two keys after L are assumed to exist,

@@ -1,4 +1,4 @@
-import { CIRCLE, CIRCLE_RATIO, LABEL_COLOR, LABEL_SIZE, FONT, TRACK_NUM_SIZE, INACTIVE_ALPHA, KINDS, PRESETS, METER_W, METER_H, RED } from '../config.js';
+import { CIRCLE, CIRCLE_RATIO, LABEL_COLOR, LABEL_SIZE, FONT, TRACK_NUM_SIZE, INACTIVE_ALPHA, KINDS, PRESETS, METER_W, METER_H, RED, rateLabel } from '../config.js';
 import { state, PROPS } from '../state.js';
 import { home } from '../keyboard.js';
 import { ctx } from './canvas.js';
@@ -37,6 +37,29 @@ export function drawMaster(x0, w, oy, cell, r) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   ctx.fillText('master', cx, innerHeight - 8);
+}
+export function drawPatternProps(p, right, oy, cell, r) {
+  const R = r * 2, x0 = right + R;
+  const valFs = Math.max(12, R * 0.95), nameFs = Math.max(9, Math.min(cell * 0.36, 13));
+  const rows = [['steps', String(p.steps)], ['rate', rateLabel(p.rate)]];
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  rows.forEach(([name, val], i) => {
+    const cx = x0 + i * 2 * R, cy = oy + R, focused = state.patProp === i;
+    ctx.globalAlpha = focused ? 1 : 0.5;
+    ctx.fillStyle = CIRCLE;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = LABEL_COLOR;
+    ctx.font = 'bold ' + valFs + 'px ' + FONT;
+    ctx.fillText(val, cx, cy);
+    if (state.meta || state.patProp >= 0) {
+      ctx.font = (focused ? 'bold ' : '') + nameFs + 'px ' + FONT;
+      ctx.fillText(name, cx, oy - cell * 0.5);
+    }
+    ctx.globalAlpha = 1;
+  });
 }
 export function drawPicker(t, x0, w, cell) {
   const H = innerHeight, fs = Math.max(11, cell * 0.6), lh = fs * 2, colW = Math.min(w / 3, fs * 9);

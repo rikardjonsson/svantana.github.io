@@ -15,7 +15,8 @@ export const state = {
   swing: 0,
   gainPct: 100,
   propSel: 0,
-  pos: 0,
+  patProp: -1, // focused pattern property: -1 none, 0 steps, 1 rate
+  beat: 0,
   held: {},
   tracks: [],
   cur: 1
@@ -28,9 +29,12 @@ export const PROPS = [
   { name: 'gain', min: 0, max: 100, step: 5, unit: '%', get: () => state.gainPct, set: v => { state.gainPct = v; setGain(v / 100); } }
 ];
 
+export function mkPattern(notes = [], buffer = []) {
+  return { notes, buffer, steps: 16, rate: 4 };
+}
 export function mkTrack(color) {
   return {
-    patterns: [{ notes: [], buffer: [] }], pat: 0,
+    patterns: [mkPattern()], pat: 0,
     get notes() { return this.patterns[this.pat].notes; },
     set notes(v) { this.patterns[this.pat].notes = v; },
     get buffer() { return this.patterns[this.pat].buffer; },

@@ -30,14 +30,18 @@ function frame(now) {
     state.eStart = 0;
   }
   if (state.playing) {
-    const old = Math.floor(state.pos);
-    state.pos = (state.pos + dt * state.bpm / 15) % 16;
-    const cur2 = Math.floor(state.pos);
-    if (cur2 < old) state.fresh = true;
-    if (cur2 !== old) {
-      if ((state.eHeld && state.meta) || state.bs) eraseAt(cur2);
-      if (cur2 % 2 && state.swing > 0) setTimeout(() => triggerStep(cur2), state.swing / 100 * 0.5 * 15000 / state.bpm);
-      else triggerStep(cur2);
+    const old = state.beat;
+    state.beat += dt * state.bpm / 60;
+    for (const t of state.tracks) {
+      if (t.master) continue;
+      const p = t.patterns[t.pat];
+      const oldStep = Math.floor(old * p.rate), step = Math.floor(state.beat * p.rate);
+      if (step === oldStep) continue;
+      const local = ((step % p.steps) + p.steps) % p.steps;
+      if (t === state.tracks[state.cur] && ((state.eHeld && state.meta) || state.bs)) eraseAt(local);
+      if (local % 2 && state.swing > 0) setTimeout(() => triggerStep(t, local), state.swing / 100 * 0.5 * 60000 / state.bpm / p.rate);
+      else triggerStep(t, local);
+      if (t === state.tracks[state.cur] && local === 0) state.fresh = true;
     }
   }
   draw();
