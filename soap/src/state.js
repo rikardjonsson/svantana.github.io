@@ -1,4 +1,4 @@
-import { TRACK_COLORS, MASTER_COLOR } from './config.js';
+import { TRACK_COLORS, MASTER_COLOR, DEFAULT_SHIFT } from './config.js';
 import { setGain } from './audio.js';
 
 export const state = {
@@ -11,7 +11,8 @@ export const state = {
   eStart: 0,
   bs: false,
   mode: 2, // arrow mode: 0 track-select, 1 pattern-select, 2 pattern-edit
-  sel: null, // selected rows while paused in pattern-edit: { a, b }
+  sel: null, // selected rows in pattern-edit: { a, b }
+  edit: null, // detached edit marker row during playback; null = follows playhead
   swing: 0,
   gainPct: 100,
   propSel: 0,
@@ -39,7 +40,7 @@ export function mkTrack(color) {
     set notes(v) { this.patterns[this.pat].notes = v; },
     get buffer() { return this.patterns[this.pat].buffer; },
     set buffer(v) { this.patterns[this.pat].buffer = v; },
-    oct: 0, sh: 0, color,
+    oct: 0, sh: DEFAULT_SHIFT, color,
     sound: null, picking: false, pick: { col: 0, row: 0 }, voice: null
   };
 }

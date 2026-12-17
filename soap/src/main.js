@@ -5,7 +5,7 @@ import { initInput } from './input.js';
 import { resize } from './render/canvas.js';
 import { draw } from './render/tracks.js';
 import { updateMeters } from './audio.js';
-import { trimPatterns, dedupeStarts, eraseAt, triggerStep } from './pattern.js';
+import { trimPatterns, dedupeStarts, eraseAt, editRow, triggerStep } from './pattern.js';
 
 document.documentElement.style.setProperty('--bg', TRACK_COLORS[0]);
 initKeyboard();
@@ -38,7 +38,7 @@ function frame(now) {
       const oldStep = Math.floor(old * p.rate), step = Math.floor(state.beat * p.rate);
       if (step === oldStep) continue;
       const local = ((step % p.steps) + p.steps) % p.steps;
-      if (t === state.tracks[state.cur] && ((state.eHeld && state.meta) || state.bs)) eraseAt(local);
+      if (t === state.tracks[state.cur] && ((state.eHeld && state.meta) || state.bs)) eraseAt(editRow(t));
       const hitBeat = state.beat;
       if (local % 2 && state.swing > 0) setTimeout(() => triggerStep(t, local, hitBeat), state.swing / 100 * 0.5 * 60000 / state.bpm / p.rate);
       else triggerStep(t, local, hitBeat);

@@ -1,4 +1,4 @@
-import { MIDDLE, KINDS, PRESETS, RATES } from './config.js';
+import { MIDDLE, KINDS, PRESETS, RATES, DEFAULT_SHIFT } from './config.js';
 import { home, setKey } from './keyboard.js';
 import { state, PROPS, newTrack } from './state.js';
 import { tone, release, allOff, audio, audition } from './audio.js';
@@ -22,6 +22,7 @@ function changePatProp(t, d) {
     state.sel.a = Math.min(state.sel.a, p.steps - 1);
     state.sel.b = Math.min(state.sel.b, p.steps - 1);
   }
+  if (state.edit != null) state.edit = Math.min(state.edit, p.steps - 1);
 }
 
 function onKeydown(e) {
@@ -36,7 +37,8 @@ function onKeydown(e) {
     if (e.repeat) return;
     audio();
     state.playing = !state.playing;
-    const t = state.tracks[state.cur];
+    const t = state.tracks[state.cur], edit = state.edit;
+    state.edit = null;
     if (state.playing) {
       state.sel = null;
       if (!t.master && rowOf(t) === 0) state.fresh = true;
@@ -46,7 +48,8 @@ function onKeydown(e) {
       if (t.master) state.beat = Math.floor(state.beat * 4) / 4;
       else {
         const p = patternOf(t);
-        state.beat = rowOf(t) / p.rate;
+        const r = edit != null ? Math.max(0, Math.min(p.steps - 1, edit)) : rowOf(t);
+        state.beat = r / p.rate;
       }
     }
     return;
@@ -55,13 +58,16 @@ function onKeydown(e) {
   if (e.code === 'Escape') {
     if (state.patProp >= 0) { state.patProp = -1; return; }
     if (state.sel) { state.sel = null; return; }
+    if (state.playing && state.edit != null) { state.edit = null; return; }
     if (t.master) return;
     if (!t.sound) {
-      if (state.tracks.length > 2) { state.tracks.splice(state.cur, 1); state.cur = Math.max(0, state.cur - 1); }
+      if (state.tracks.length > 2) { state.tracks.splice(state.cur, 1); state.cur = Math.max(0, state.cur - 1); state.edit = null; state.sel = null; }
     } else if (t.picking) t.picking = false;
     else if (t.pat > 0 && t.pat === t.patterns.length - 1 && isEmptyPattern(t, t.patterns[t.pat])) {
       t.patterns.pop();
       t.pat--;
+      state.edit = null;
+      state.sel = null;
     }
     return;
   }
@@ -90,6 +96,8 @@ function onKeydown(e) {
         else return;
         t.pat = P.length - 1;
         state.patProp = -1;
+        state.edit = null;
+        state.sel = null;
       }
     }
     else if (c === 'KeyE') {
@@ -106,7 +114,7 @@ function onKeydown(e) {
         changePatProp(t, c === 'ArrowUp' ? 1 : -1);
       else {
         state.mode = Math.max(0, Math.min(2, state.mode + (c === 'ArrowDown' ? 1 : -1)));
-        if (state.mode !== 2) state.patProp = -1;
+        if (state.mode !== 2) { state.patProp = -1; state.edit = null; }
       }
     }
     return;
@@ -128,9 +136,11 @@ function onKeydown(e) {
         t.sound = { kind, ...PRESETS[kind][p.row] };
         t.picking = false;
         state.patProp = -1;
-        if (kind === 'kit') t.oct = 0;
+        state.edit = null;
+        state.sel = null;
+        if (kind === 'kit') { t.oct = 0; t.sh = 0; }
         if (kind === 'meta') {
-          t.oct = 0; t.sh = 0;
+          t.oct = 0; t.sh = DEFAULT_SHIFT;
           // convert untouched default patterns to the meta track's initial properties
           const d = patternDefaults(t);
           for (const pp of t.patterns)
@@ -161,7 +171,7 @@ function onKeydown(e) {
     }
   } else if (e.code === 'Enter' && !t.master) {
     e.preventDefault();
-    if (!e.repeat) { t.picking = true; state.patProp = -1; }
+    if (!e.repeat) { t.picking = true; state.patProp = -1; state.edit = null; state.sel = null; }
     return;
   }
   if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
@@ -177,6 +187,8 @@ function onKeydown(e) {
       if (e.code === 'ArrowLeft') state.cur = Math.max(0, state.cur - 1);
       else { if (state.cur === state.tracks.length - 1) newTrack(); state.cur++; }
       state.patProp = -1;
+      state.edit = null;
+      state.sel = null;
     } else if (state.mode === 1 && !t.master) {
       if (e.code === 'ArrowLeft') t.pat = Math.max(0, t.pat - 1);
       else {
@@ -184,6 +196,8 @@ function onKeydown(e) {
         t.pat = Math.min(t.patterns.length - 1, t.pat + 1);
       }
       state.patProp = -1;
+      state.edit = null;
+      state.sel = null;
     }
     return;
   }
@@ -198,43 +212,54 @@ function onKeydown(e) {
       state.propSel = Math.max(0, Math.min(PROPS.length - 1, state.propSel + (e.code === 'ArrowDown' ? 1 : -1)));
       return;
     }
-    if (e.shiftKey && !state.playing && !Object.keys(state.held).length) {
-      // shift + ↑ ↓ while paused: extend a row selection from the marker
-      const p = patternOf(t), r = rowOf(t);
+    const d = e.code === 'ArrowDown' ? 1 : -1, hs = Object.values(state.held);
+    // while playing, ↑ ↓ detaches the edit marker from the moving play marker
+    if (state.playing && state.edit == null) state.edit = rowOf(t);
+    const r = state.playing ? state.edit : rowOf(t);
+    if (e.shiftKey && !hs.length) {
+      // shift + ↑ ↓: extend a row selection from the edit marker
+      const p = patternOf(t);
       if (!state.sel) state.sel = { a: r, b: r };
-      state.sel.b = Math.max(0, Math.min(p.steps - 1, r + (e.code === 'ArrowDown' ? 1 : -1)));
-      setRow(t, state.sel.b);
+      state.sel.b = Math.max(0, Math.min(p.steps - 1, r + d));
+      if (state.playing) state.edit = state.sel.b;
+      else setRow(t, state.sel.b);
       return;
     }
-    if (!state.playing) {
-      const d = e.code === 'ArrowDown' ? 1 : -1, hs = Object.values(state.held);
-      if (hs.length) {
-        // held keys: the arrows draw their notes from the original row, length = distance moved
-        for (const h of hs) {
-          const p = patternOf(h.track);
-          if (h.es === undefined) {
-            // a held key picks up the note in its column that the marker overlaps, if any
-            const r = rowOf(h.track);
-            h.note = h.track.notes.find(n => n.deg === h.deg && n.start <= r && r < endOf(h.track.notes, n, isMono(h.track))) || null;
-            h.es = h.note ? h.note.start : r;
-            h.len = h.note ? h.note.len : 0;
-            h.rel = !!h.note;
-          }
-          h.len = Math.max(0, Math.min(p.steps - h.es, h.len + d));
-          const list = h.track.notes;
-          if (h.note) {
-            const i = list.indexOf(h.note);
-            if (i >= 0) list.splice(i, 1);
-            h.note = null;
-          }
-          if (h.len > 0) {
-            h.note = { deg: h.deg, start: h.es, len: h.len };
-            addNote(list, h.note, isMono(h.track));
-          }
+    if (hs.length) {
+      // held keys: the arrows draw their notes from the original row, length = distance moved
+      for (const h of hs) {
+        const p = patternOf(h.track);
+        if (h.es === undefined) {
+          // a held key picks up the note in its column that the marker overlaps, if any
+          const hr = state.playing && h.track === t ? r : rowOf(h.track);
+          h.note = h.track.notes.find(n => n.deg === h.deg && n.start <= hr && hr < endOf(h.track.notes, n, isMono(h.track))) || null;
+          h.es = h.note ? h.note.start : hr;
+          h.len = h.note ? h.note.len : 0;
+          h.rel = !!h.note;
         }
-        const tt = hs[0].track;
-        setRow(tt, hs.some(h => h.rel) ? rowOf(tt) + d : hs[0].es + hs[0].len);
-      } else setRow(t, rowOf(t) + d);
+        h.rec = false; // an arrow edit is not a live capture
+        h.len = Math.max(0, Math.min(p.steps - h.es, h.len + d));
+        const list = h.track.notes;
+        if (h.note) {
+          const i = list.indexOf(h.note);
+          if (i >= 0) list.splice(i, 1);
+          h.note = null;
+        }
+        if (h.len > 0) {
+          h.note = { deg: h.deg, start: h.es, len: h.len };
+          addNote(list, h.note, isMono(h.track));
+        }
+      }
+      const tt = hs[0].track, p = patternOf(tt);
+      const next = hs.some(h => h.rel) ? r + d : hs[0].es + hs[0].len;
+      if (state.playing) state.edit = ((next % p.steps) + p.steps) % p.steps;
+      else setRow(tt, next);
+    } else {
+      const next = r + d;
+      if (state.playing) {
+        const p = patternOf(t);
+        state.edit = ((next % p.steps) + p.steps) % p.steps;
+      } else setRow(t, next);
     }
     return;
   }
@@ -257,18 +282,21 @@ function onKeydown(e) {
       state.cur = state.tracks.length - 1;
     }
     state.patProp = -1;
+    state.edit = null;
+    state.sel = null;
     return;
   }
   const k = home.findIndex(x => x.code === e.code);
   if (k < 0 || e.repeat || state.held[e.code] || (t.sound.kind === 'kit' && k >= t.sound.n)) return;
   state.mode = 2; // playing a note switches to pattern-edit
-  const deg = k + 7 * t.oct + t.sh;
+  const deg = t.sound.kind === 'kit' ? k : k + 7 * t.oct + t.sh;
   const shift = isMelodic(t) ? transposeAt(state.beat) : 0;
   const h = isMetaTrack(t) ? { once: true, oscs: [] } : tone(deg + shift, 0, t);
   h.deg = deg;
   h.track = t;
-  h.rec = state.playing;
-  if (state.playing) {
+  // detached playback editing is manual edit mode: live keys do not enter capture/record
+  h.rec = state.playing && state.edit == null;
+  if (h.rec) {
     if (state.fresh) { for (const x of state.tracks) x.buffer = []; state.fresh = false; }
     h.onset = state.beat;
   }

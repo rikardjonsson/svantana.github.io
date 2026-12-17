@@ -1,4 +1,4 @@
-import { CIRCLE, CIRCLE_RATIO, COMPACT, GRID_SIZE, LABEL_COLOR, LABEL_SIZE, FONT, TRACK_NUM_SIZE, BUFFER_ALPHA, PLAYHEAD, PLAYHEAD_ERASE, PLAYHEAD_RECORD, KEY_HIGHLIGHT, RED, ROW_LINE_WIDTH, METER_W, METER_H, INACTIVE_ALPHA } from '../config.js';
+import { CIRCLE, CIRCLE_RATIO, COMPACT, GRID_SIZE, LABEL_COLOR, LABEL_SIZE, FONT, TRACK_NUM_SIZE, BUFFER_ALPHA, PLAYHEAD, PLAYHEAD_ERASE, PLAYHEAD_RECORD, EDITHEAD, KEY_HIGHLIGHT, RED, ROW_LINE_WIDTH, METER_W, METER_H, INACTIVE_ALPHA } from '../config.js';
 import { state } from '../state.js';
 import { home } from '../keyboard.js';
 import { ctx, view } from './canvas.js';
@@ -35,6 +35,9 @@ export function drawMain(t, x0, w, oy, cell, r, erasing) {
   }
   for (let y = 0; y < steps; y++)
     for (let x = 0; x < nc; x++) dot(ox + (off + x + 0.5) * cell, oy + (y + 0.5) * cell, r, CIRCLE);
+  const playRow = rowOf(t);
+  ctx.globalAlpha = gridA;
+  for (let x = 0; x < nc; x++) dot(ox + (off + x + 0.5) * cell, oy + (playRow + 0.5) * cell, r, erasing ? PLAYHEAD_ERASE : state.recording ? PLAYHEAD_RECORD : PLAYHEAD);
   drawNotes(t.buffer, BUFFER_ALPHA * gridA, t, ox, oy, cell, r, steps);
   for (const k in state.held) {
     const h = state.held[k];
@@ -44,18 +47,20 @@ export function drawMain(t, x0, w, oy, cell, r, erasing) {
     capsule({ deg: h.deg, start: s, len: l }, BUFFER_ALPHA * gridA, t, ox, oy, cell, r);
   }
   drawNotes(t.notes, gridA, t, ox, oy, cell, r, steps);
-  const row = rowOf(t);
+  const editing = state.playing && state.edit != null;
+  const edit = editing ? Math.max(0, Math.min(steps - 1, state.edit)) : playRow;
   ctx.globalAlpha = gridA;
-  if (state.sel && !state.playing) {
+  if (state.sel && (!state.playing || editing)) {
     const lo = Math.max(0, Math.min(steps - 1, Math.min(state.sel.a, state.sel.b)));
     const hi = Math.max(0, Math.min(steps - 1, Math.max(state.sel.a, state.sel.b)));
     for (let y = lo; y <= hi; y++)
       for (let x = 0; x < nc; x++) dot(ox + (off + x + 0.5) * cell, oy + (y + 0.5) * cell, r, erasing ? PLAYHEAD_ERASE : PLAYHEAD);
   }
-  for (let x = 0; x < nc; x++) dot(ox + (off + x + 0.5) * cell, oy + (row + 0.5) * cell, r, erasing ? PLAYHEAD_ERASE : state.recording ? PLAYHEAD_RECORD : PLAYHEAD);
-  if (!state.playing) for (const k in state.held) {
+  if (editing) for (let x = 0; x < nc; x++)
+    dot(ox + (off + x + 0.5) * cell, oy + (edit + 0.5) * cell, r, erasing ? PLAYHEAD_ERASE : EDITHEAD);
+  if (!state.playing || editing) for (const k in state.held) {
     const h = state.held[k];
-    if (h.track === t) dot(ox + (colOf(t, h.deg) + 0.5) * cell, oy + (row + 0.5) * cell, r, KEY_HIGHLIGHT);
+    if (h.track === t) dot(ox + (colOf(t, h.deg) + 0.5) * cell, oy + (edit + 0.5) * cell, r, KEY_HIGHLIGHT);
   }
   ctx.globalAlpha = 1;
   drawLabels(ox, oy + S, cell, nc, off, t.sound.kind !== 'kit');

@@ -80,14 +80,22 @@ export function eraseAt(s) {
   t.notes = t.notes.filter(n => n.start !== s);
   t.buffer = t.buffer.filter(n => n.start !== s);
 }
-// Erase the notes starting on the marker row, or on all selected rows
+// Row the edit marker points at: detached during playback if set, else the play/pause marker
+export function editRow(t) {
+  if (state.playing && state.edit != null) {
+    const p = patternOf(t);
+    return ((state.edit % p.steps) + p.steps) % p.steps;
+  }
+  return rowOf(t);
+}
+// Erase the notes starting on the edit-marker row, or on all selected rows
 export function eraseNow() {
-  if (state.sel && !state.playing) {
+  if (state.sel && (!state.playing || state.edit != null)) {
     const lo = Math.min(state.sel.a, state.sel.b), hi = Math.max(state.sel.a, state.sel.b);
     for (let y = lo; y <= hi; y++) eraseAt(y);
   } else {
     const t = state.tracks[state.cur];
-    if (!t.master) eraseAt(rowOf(t));
+    if (!t.master) eraseAt(editRow(t));
   }
 }
 // A transpose step moves around the diatonic circle of thirds: one scale-step of the
