@@ -3,6 +3,7 @@ import { home, setKey } from './keyboard.js';
 import { state, PROPS, newTrack } from './state.js';
 import { tone, release, allOff, audio, audition } from './audio.js';
 import { eraseNow, addNote, isMono, isMetaTrack, isMelodic, transposeAt, endOf, triggerStep, patternOf, rowOf, setRow, setSteps, makePattern, isEmptyPattern, patternDefaults } from './pattern.js';
+import { openGenie, moveGenie, keepGenie, dropGenie } from './genie.js';
 
 // The key left of 1. On Mac ISO keyboards it reports IntlBackslash, and the key left of Z reports
 // Backquote, so the character it types (never < > |) is used to tell them apart.
@@ -25,8 +26,57 @@ function changePatProp(t, d) {
   if (state.edit != null) state.edit = Math.min(state.edit, p.steps - 1);
 }
 
+function togglePlay() {
+  audio();
+  state.playing = !state.playing;
+  const t = state.tracks[state.cur], edit = state.edit;
+  state.edit = null;
+  if (state.playing) {
+    state.sel = null;
+    if (!t.master && rowOf(t) === 0) state.fresh = true;
+    for (const x of state.tracks) if (!x.master) triggerStep(x, rowOf(x));
+  } else {
+    allOff();
+    if (t.master) state.beat = Math.floor(state.beat * 4) / 4;
+    else {
+      const p = patternOf(t);
+      const r = edit != null ? Math.max(0, Math.min(p.steps - 1, edit)) : rowOf(t);
+      state.beat = r / p.rate;
+    }
+  }
+}
+
 function onKeydown(e) {
   updateMeta(e);
+  if (state.genie) {
+    if (e.code === 'Enter') { e.preventDefault(); if (!e.repeat) keepGenie(); return; }
+    if (e.code === 'Escape' || e.code === 'Backspace') { e.preventDefault(); if (!e.repeat) dropGenie(); return; }
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!e.repeat) togglePlay();
+      return;
+    }
+    if (e.code === 'KeyZ' || e.code === 'KeyX') {
+      e.preventDefault();
+      const g = state.genie, t = g.track;
+      if (!e.repeat && t.sound && t.sound.kind !== 'kit') {
+        const d = e.code === 'KeyX' ? 1 : -1;
+        if (e.shiftKey) {
+          const before = t.sh;
+          t.sh = Math.max(-6, Math.min(6, t.sh + d));
+          if (isMelodic(t)) for (const n of g.pattern.notes) n.deg += t.sh - before;
+        } else {
+          const before = t.oct;
+          t.oct = Math.max(-3, Math.min(3, t.oct + d));
+          // keep the generated pattern's shape while shifting it with the octave
+          if (isMelodic(t)) for (const n of g.pattern.notes) n.deg += 7 * (t.oct - before);
+        }
+      }
+      return;
+    }
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyG'].includes(e.code)) e.preventDefault();
+    return;
+  }
   if (!state.meta && MIDDLE.includes(e.code) && e.key.length === 1) setKey(e.code, e.key.toUpperCase());
   // any interaction other than playing notes (or meta + K, which keeps them) drops the captured notes
   const modifier = /^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code);
@@ -34,24 +84,7 @@ function onKeydown(e) {
   if (!modifier && !isNote && !(state.meta && e.code === 'KeyK')) for (const x of state.tracks) for (const p of x.patterns) p.buffer = [];
   if (e.code === 'Space') {
     e.preventDefault();
-    if (e.repeat) return;
-    audio();
-    state.playing = !state.playing;
-    const t = state.tracks[state.cur], edit = state.edit;
-    state.edit = null;
-    if (state.playing) {
-      state.sel = null;
-      if (!t.master && rowOf(t) === 0) state.fresh = true;
-      for (const x of state.tracks) if (!x.master) triggerStep(x, rowOf(x));
-    } else {
-      allOff();
-      if (t.master) state.beat = Math.floor(state.beat * 4) / 4;
-      else {
-        const p = patternOf(t);
-        const r = edit != null ? Math.max(0, Math.min(p.steps - 1, edit)) : rowOf(t);
-        state.beat = r / p.rate;
-      }
-    }
+    if (!e.repeat) togglePlay();
     return;
   }
   const t = state.tracks[state.cur];
@@ -80,8 +113,8 @@ function onKeydown(e) {
   }
   if (state.meta) {
     const c = e.code;
-    if (['KeyK','KeyR','KeyE','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(c)) e.preventDefault();
-    if (e.repeat && ['KeyK','KeyR','KeyD'].includes(c)) return;
+    if (['KeyK','KeyR','KeyE','KeyD','KeyG','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(c)) e.preventDefault();
+    if (e.repeat && ['KeyK','KeyR','KeyD','KeyG'].includes(c)) return;
     if (c === 'KeyK') { for (const n of t.buffer) addNote(t.notes, n); t.buffer = []; }
     else if (c === 'KeyR') state.recording = !state.recording;
     else if (c === 'KeyD') {
@@ -99,6 +132,9 @@ function onKeydown(e) {
         state.edit = null;
         state.sel = null;
       }
+    }
+    else if (c === 'KeyG') {
+      if (!e.repeat) openGenie();
     }
     else if (c === 'KeyE') {
       state.eHeld = true;
@@ -320,8 +356,18 @@ function onKeyup(e) {
   addNote(state.recording ? h.track.notes : h.track.buffer, { deg: h.deg, start, len }, isMono(h.track));
 }
 
+let lastX = null, lastY = null;
+function onPointerMove(e) {
+  const dx = lastX == null ? 0 : e.clientX - lastX;
+  const dy = lastY == null ? 0 : e.clientY - lastY;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  if (state.genie) moveGenie(dx, dy);
+}
+
 export function initInput() {
   addEventListener('keydown', onKeydown);
   addEventListener('keyup', onKeyup);
-  addEventListener('blur', () => { state.meta = false; state.eHeld = false; state.eStart = 0; state.bs = false; });
+  addEventListener('pointermove', onPointerMove);
+  addEventListener('blur', () => { state.meta = false; state.eHeld = false; state.eStart = 0; state.bs = false; lastX = lastY = null; });
 }

@@ -17,6 +17,7 @@ export const state = {
   gainPct: 100,
   propSel: 0,
   patProp: -1, // focused pattern property: -1 none, 0 steps, 1 rate
+  genie: null, // open pattern generator: { track, pattern, original, density, complexity, qd, qc, seed }
   beat: 0,
   held: {},
   tracks: [],

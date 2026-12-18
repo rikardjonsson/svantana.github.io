@@ -91,6 +91,7 @@ export function drawPicker(t, x0, w, cell) {
   drawLabels(ox, oy + S, cell, nc, off, kind !== 'kit');
 }
 export function drawLabels(ox, bottom, cell, nc, off, roots) {
+  if (state.genie) return;
   const fs = cell * LABEL_SIZE, y = bottom + cell * 0.5;
   const bold = 'bold ' + fs + 'px ' + FONT, plain = fs + 'px ' + FONT;
   const t = state.tracks[state.cur];
@@ -108,11 +109,17 @@ export function drawLabels(ox, bottom, cell, nc, off, roots) {
     ctx.font = plain;
     ctx.fillText(s.slice(1), x + a, y);
   };
-  if (state.meta) {
-    word('Record', ox + cell * 2.5);
-    if (state.tracks[state.cur].buffer.length) word('Keep', ox + cell * 6.5);
-    word('Erase', ox + cell * 10.5);
-    word('Duplicate', ox + cell * 14.5);
+  if (state.meta && !state.genie) {
+    const slots = [
+      ['Record', true],
+      ['Keep', state.tracks[state.cur].buffer.length > 0],
+      ['Erase', true],
+      ['Duplicate', true],
+      ['Genie', true]
+    ];
+    slots.forEach(([label, show], i) => {
+      if (show) word(label, ox + cell * (2.5 + i * 3));
+    });
   } else {
     ctx.textAlign = 'center';
     ctx.font = plain;

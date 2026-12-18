@@ -5,6 +5,7 @@ import { ctx, view } from './canvas.js';
 import { colOf } from './geometry.js';
 import { capsule, dot, drawNotes } from './glyphs.js';
 import { drawMeter, drawMaster, drawPicker, drawLabels, drawPatternProps } from './panels.js';
+import { drawGenie } from './genie.js';
 import { meter } from '../audio.js';
 import { patternOf, rowOf } from '../pattern.js';
 
@@ -81,7 +82,7 @@ export function drawMain(t, x0, w, oy, cell, r, erasing) {
   ctx.font = TRACK_NUM_SIZE + 'px ' + FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
-  ctx.fillText(t.sound.name, x0 + w / 2, innerHeight - 8);
+  if (!state.genie) ctx.fillText(t.sound.name, x0 + w / 2, innerHeight - 8);
 }
 export function drawCompact(t, x0, oy, cell) {
   const p = patternOf(t), steps = p.steps, px = x0 + (COMPACT - 16) / 2;
@@ -130,4 +131,5 @@ export function draw() {
     ctx.restore();
     x += w;
   });
+  if (state.genie) drawGenie(state.genie.track);
 }

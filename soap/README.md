@@ -30,6 +30,7 @@ meta + K: write captured notes
 meta + R: toggle record
 meta + arrow up/down: change bpm
 meta + arrow left/right: transpose octave
+meta + G: open the Genie pattern generator; move the mouse/trackpad to set density/complexity, space plays/pauses, z/x shifts octave, enter keeps, esc/backspace discards
 
 the sound is a simple sinewave, for now
 

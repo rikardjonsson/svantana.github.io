@@ -24,6 +24,8 @@ export const FILLET_RADIUS = 1;           // radius of the arcs that blend the b
 export const OUTER_RADIUS = 1;            // radius of the outer arcs of the bend, 0 to 1 of the circle radius
 export const ROW_LINE_WIDTH = 0.3;        // thickness of the line through rows 1, 5, 9, 13, as a fraction of the cell size
 export const FONT = 'ui-monospace, Menlo, Consolas, monospace';
+export const GENIE_STEPS = 16;            // the Genie's density/complexity control is a 16 by 16 grid
+export const GENIE_SENSITIVITY = 1 / 700; // share of the density/complexity range per pixel of mouse movement
 
 // Pattern properties: rows per beat, and the legal rates (steps per beat)
 export const RATES = [1 / 8, 1 / 4, 1 / 2, 1, 2, 3, 4, 6, 8];
