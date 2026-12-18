@@ -1867,6 +1867,9 @@
         if (updateURL) {
           const url = new URL(window.location.href);
           url.searchParams.set('preset', preset);
+          // A slash is valid in a query value, and keeping it literal makes
+          // nested preset paths readable when the URL is shared.
+          url.search = url.search.replace(/%2F/gi, '/');
           history.replaceState(null, '', url);
         }
         await loadPatch({ preserveState: false });

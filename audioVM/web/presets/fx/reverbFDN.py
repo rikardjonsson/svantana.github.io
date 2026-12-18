@@ -12,10 +12,10 @@ pDamp = vm.control("damping", 0)
 pRate = vm.control("lfo rate", 1, range=[0.01, 5])
 pDepth = vm.control("lfo depth", 1, range=[0,10])
 
-damp = 4*(1.1-pDecay)**2
+damp = 8*(1.05-pDecay)**2
 dampHi = damp + 4 * pDamp
 dry = vm.op("audioIn")
-in_scaled = dry * (0.25 - 0.2 * pDecay) # compensate for feedback buildup
+in_scaled = dry * (0.5 - 0.49 * pDecay) # compensate for feedback buildup
 
 lfoPhase = vm.op("lfoRamp", {"rate": pRate})
 lfoScale = 1e-3 * pDepth
