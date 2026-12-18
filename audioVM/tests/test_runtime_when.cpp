@@ -26,6 +26,55 @@ public:
 };
 
 int main() {
+    AudioVM::Processor sampleDelay;
+    sampleDelay.setup(1000.f, 1, 1, 4);
+    sampleDelay.loadFromJSON(R"({"version":1,"blocksize":4,"program":[
+        {"type":"audioIn","id":"in"},
+        {"type":"sample-delay","id":"delay","input":{"input":"in","time":0.0036,"max":0.0044}},
+        {"type":"audioOut","id":"out","input":"delay"}
+    ]})");
+    float sampleDelayIn[] = {1.f, 2.f, 3.f, 4.f, 5.f, 6.f, 7.f, 8.f};
+    float sampleDelayOut[8]{};
+    float* sampleDelayInputs[] = {sampleDelayIn};
+    float* sampleDelayOutputs[] = {sampleDelayOut};
+    sampleDelay.process(sampleDelayInputs, sampleDelayOutputs, 8);
+    const float expectedSampleDelay[] = {0.f, 0.f, 0.f, 0.f, 1.f, 2.f, 3.f, 4.f};
+    if (!std::equal(std::begin(sampleDelayOut), std::end(sampleDelayOut),
+                    std::begin(expectedSampleDelay))) {
+        std::cerr << "sample-delay did not round time and capacity to whole samples\n";
+        return 1;
+    }
+
+    AudioVM::Processor fadingSampleDelay;
+    fadingSampleDelay.setup(1000.f, 1, 1, 4);
+    fadingSampleDelay.loadFromJSON(R"({"version":1,"blocksize":4,"program":[
+        {"type":"audioIn","id":"in"},
+        {"type":"control","id":"time","input":0},
+        {"type":"sample-delay","id":"delay","input":{"input":"in","time":"time","max":0.01}},
+        {"type":"audioOut","id":"out","input":"delay"}
+    ]})");
+    float fadingInput[4] = {1.f, 2.f, 3.f, 4.f};
+    float fadingOutput[4]{};
+    float* fadingInputs[] = {fadingInput};
+    float* fadingOutputs[] = {fadingOutput};
+    fadingSampleDelay.process(fadingInputs, fadingOutputs, 4);
+    fadingSampleDelay.setControlValue(0, 0.003f);
+    for (int n = 0; n < 4; ++n) fadingInput[n] = 5.f + n;
+    fadingSampleDelay.process(fadingInputs, fadingOutputs, 4);
+    if (!std::equal(std::begin(fadingOutput), std::end(fadingOutput), std::begin(fadingInput))) {
+        std::cerr << "sample-delay did not begin its crossfade from the previous lag\n";
+        return 1;
+    }
+    for (int n = 0; n < 4; ++n) fadingInput[n] = 9.f + n;
+    fadingSampleDelay.process(fadingInputs, fadingOutputs, 4);
+    const float expectedFadingDelay[] = {8.f, 9.f, 10.f, 11.f};
+    for (int n = 0; n < 4; ++n) {
+        if (std::fabs(fadingOutput[n] - expectedFadingDelay[n]) > 1e-5f) {
+            std::cerr << "sample-delay did not use its default block-quantized fade\n";
+            return 1;
+        }
+    }
+
     AudioVM::Processor killProcessor;
     killProcessor.setup(1000.f, 1, 1, 10);
     killProcessor.loadFromJSON(R"({"version":1,"blocksize":10,"program":[

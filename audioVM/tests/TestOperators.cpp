@@ -170,6 +170,11 @@ int addOperatorGraph(AudioVM::Processor& processor, const OperatorDefinition& de
         inputs[1] = processor.addConstant(0.001f);
         inputs[5] = processor.addConstant(0.01f);
     }
+    if (definition.name == "sample-delay") {
+        inputs[1] = processor.addConstant(0.001f);
+        inputs[2] = processor.addConstant(0.01f);
+        inputs[3] = processor.addConstant(0.f);
+    }
     if (definition.name == "envADSR" || definition.name == "envExp") {
         inputs[0] = processor.addConstant(0.75f);
     }

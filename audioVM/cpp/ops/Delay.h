@@ -312,6 +312,97 @@ private:
     int mMaxSamples = 0;
 };
 
+// SampleDelay is a non-interpolating delay line for cases where an exact,
+// integer sample offset is needed.  Time and capacity are expressed in
+// seconds at the graph boundary, then rounded to their nearest sample.
+class SampleDelay : public Operator {
+public:
+    enum In { Input, TimeSeconds, MaxSeconds, FadeSeconds, NumInputs };
+    enum Out { Output, NumOutputs };
+
+    int getNumPorts(Port::Dir dir) override {
+        return dir == Port::In ? NumInputs : NumOutputs;
+    }
+    std::string getPortName(Port::Dir dir, int index) override {
+        static const cStr inputs[] = {"input", "time", "max", "fade"};
+        static const cStr outputs[] = {"output"};
+        return dir == Port::In ? inputs[index] : outputs[index];
+    }
+    Port::Rate getPortRate(Port::Dir dir, int index) override {
+        return dir == Port::Out || index == Input ? Port::Full : Port::Block;
+    }
+
+    void init(const std::vector<Buffer>& inputs) override {
+        if (inputs.size() <= MaxSeconds || !inputs[MaxSeconds].hasData()) {
+            throw std::runtime_error("sample-delay requires a max input");
+        }
+        mMaxSamples = std::max(0, static_cast<int>(std::round(
+            inputs[MaxSeconds].value() * mSamplerate)));
+        // An extra slot makes a delay equal to MaxSeconds addressable while
+        // retaining a zero-sample (through) delay.
+        mBuffer.assign(static_cast<size_t>(mMaxSamples + 1), 0.f);
+        mWritePos = 0;
+        mInitialLag = samplesForSeconds(inputs[TimeSeconds].value());
+        mLag = mInitialLag;
+        mPreviousLag = mLag;
+        mFadeBlocks = mFadeBlock = 0;
+    }
+
+    void process(Buffer* ins, Buffer* outs, int N) override {
+        if (mBuffer.empty()) throw std::runtime_error("sample-delay was not configured");
+        const int delaySamples = samplesForSeconds(ins[TimeSeconds].value());
+        if (delaySamples != mLag) {
+            mPreviousLag = mLag;
+            mLag = delaySamples;
+            mFadeBlocks = std::max(0, static_cast<int>(std::round(
+                ins[FadeSeconds].valueOrDefault(0.01f) * mSamplerate / mBlockSize)));
+            mFadeBlock = 0;
+        }
+        const float fade = mFadeBlocks > 0
+            ? static_cast<float>(mFadeBlock) / mFadeBlocks : 1.f;
+        const int length = static_cast<int>(mBuffer.size());
+        const float* src = ins[Input].data();
+        float* dst = outs[Output].data();
+        for (int n = 0; n < N; ++n) {
+            mBuffer[mWritePos] = src[n];
+            const float oldSample = readSample(mPreviousLag, length);
+            const float newSample = readSample(mLag, length);
+            dst[n] = oldSample + fade * (newSample - oldSample);
+            if (++mWritePos == length) mWritePos = 0;
+        }
+        if (mFadeBlocks > 0 && ++mFadeBlock >= mFadeBlocks) {
+            mFadeBlocks = mFadeBlock = 0;
+            mPreviousLag = mLag;
+        }
+    }
+
+    void reset() override {
+        std::fill(mBuffer.begin(), mBuffer.end(), 0.f);
+        mWritePos = 0;
+        mLag = mPreviousLag = mInitialLag;
+        mFadeBlocks = mFadeBlock = 0;
+    }
+
+private:
+    int samplesForSeconds(float seconds) const {
+        return std::clamp(static_cast<int>(std::round(seconds * mSamplerate)), 0, mMaxSamples);
+    }
+    float readSample(int lag, int length) const {
+        int readPos = mWritePos - lag;
+        if (readPos < 0) readPos += length;
+        return mBuffer[readPos];
+    }
+
+    std::vector<float> mBuffer;
+    int mMaxSamples = 0;
+    int mWritePos = 0;
+    int mInitialLag = 0;
+    int mPreviousLag = 0;
+    int mLag = 0;
+    int mFadeBlocks = 0;
+    int mFadeBlock = 0;
+};
+
 // Allpass uses the same filtered, modulated delay-line controls as Delay,
 // but feeds the delayed signal back through an allpass section in place.
 class Allpass : public Operator {
