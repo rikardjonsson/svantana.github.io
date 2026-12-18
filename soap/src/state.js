@@ -42,7 +42,7 @@ export function mkTrack(color) {
     get buffer() { return this.patterns[this.pat].buffer; },
     set buffer(v) { this.patterns[this.pat].buffer = v; },
     oct: 0, sh: DEFAULT_SHIFT, color,
-    sound: null, picking: false, pick: { col: 0, row: 0 }, voice: null
+    sound: null, picking: false, pick: { col: 0, row: 0 }, pickFade: null, voice: null
   };
 }
 export function newTrack() {

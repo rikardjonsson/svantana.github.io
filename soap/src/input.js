@@ -159,10 +159,13 @@ function onKeydown(e) {
     const p = t.pick;
     if (e.code.startsWith('Arrow')) {
       e.preventDefault();
+      const previous = { col: p.col, row: p.row };
       if (e.code === 'ArrowLeft') p.col = Math.max(0, p.col - 1);
       else if (e.code === 'ArrowRight') p.col = Math.min(KINDS.length - 1, p.col + 1);
       else p.row += e.code === 'ArrowDown' ? 1 : -1;
       p.row = Math.max(0, Math.min(PRESETS[KINDS[p.col]].length - 1, p.row));
+      if (previous.col !== p.col || previous.row !== p.row)
+        t.pickFade = { from: previous, at: performance.now() };
       return;
     }
     if (e.code === 'Enter') {

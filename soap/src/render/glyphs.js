@@ -3,11 +3,11 @@ import { ctx } from './canvas.js';
 import { colOf } from './geometry.js';
 import { cutBy } from '../pattern.js';
 
-export function capsule(n, alpha, t, ox, oy, cell, r) {
+export function capsule(n, alpha, t, ox, oy, cell, r, color = RED) {
   const x = ox + (colOf(t, n.deg) + 0.5) * cell;
   const y1 = oy + (n.start + 0.5) * cell, y2 = oy + (n.start + n.len - 0.5) * cell;
   ctx.globalAlpha = alpha;
-  ctx.fillStyle = RED;
+  ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(x, y1, r, Math.PI, 0);
   ctx.arc(x, y2, r, 0, Math.PI);

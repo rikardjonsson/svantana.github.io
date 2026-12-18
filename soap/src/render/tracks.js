@@ -7,7 +7,9 @@ import { capsule, dot, drawNotes } from './glyphs.js';
 import { drawMeter, drawMaster, drawPicker, drawLabels, drawPatternProps } from './panels.js';
 import { drawGenie } from './genie.js';
 import { meter } from '../audio.js';
-import { patternOf, rowOf } from '../pattern.js';
+import { patternOf, rowOf, noteTriggers } from '../pattern.js';
+
+const gridFades = new WeakMap();
 
 export function drawMain(t, x0, w, oy, cell, r, erasing) {
   const p = patternOf(t), steps = p.steps;
@@ -48,6 +50,15 @@ export function drawMain(t, x0, w, oy, cell, r, erasing) {
     capsule({ deg: h.deg, start: s, len: l }, BUFFER_ALPHA * gridA, t, ox, oy, cell, r);
   }
   drawNotes(t.notes, gridA, t, ox, oy, cell, r, steps);
+  // Pulse the note itself on actual audio triggers, including swing timing.
+  if (state.playing) for (const n of t.notes) {
+    const trigger = noteTriggers.get(n);
+    if (!trigger || n.start >= steps) continue;
+    const age = performance.now() - trigger.at;
+    const alpha = Math.max(0, Math.min(1, age / 25, (240 - age) / 180));
+    if (alpha > 0) capsule({ ...n, len: Math.min(trigger.len, steps - n.start) },
+      alpha * 0.65 * gridA, t, ox, oy, cell, r, CIRCLE);
+  }
   const editing = state.playing && state.edit != null;
   const edit = editing ? Math.max(0, Math.min(steps - 1, state.edit)) : playRow;
   ctx.globalAlpha = gridA;
@@ -59,9 +70,27 @@ export function drawMain(t, x0, w, oy, cell, r, erasing) {
   }
   if (editing) for (let x = 0; x < nc; x++)
     dot(ox + (off + x + 0.5) * cell, oy + (edit + 0.5) * cell, r, erasing ? PLAYHEAD_ERASE : EDITHEAD);
-  if (!state.playing || editing) for (const k in state.held) {
-    const h = state.held[k];
-    if (h.track === t) dot(ox + (colOf(t, h.deg) + 0.5) * cell, oy + (edit + 0.5) * cell, r, KEY_HIGHLIGHT);
+  const now = performance.now();
+  let fades = gridFades.get(t);
+  if (!fades) {
+    fades = { at: now, cells: new Map() };
+    gridFades.set(t, fades);
+  }
+  const dt = Math.min(50, now - fades.at);
+  fades.at = now;
+  for (const mark of fades.cells.values()) mark.held = false;
+  if (!state.playing || editing) for (const h of Object.values(state.held)) {
+    if (h.track !== t) continue;
+    const col = colOf(t, h.deg), key = `${t.pat}:${edit}:${col}`;
+    if (!fades.cells.has(key)) fades.cells.set(key, { col, row: edit, pat: t.pat, alpha: 0 });
+    fades.cells.get(key).held = true;
+  }
+  for (const [key, mark] of fades.cells) {
+    mark.alpha = mark.held ? Math.min(1, mark.alpha + dt / 60) : Math.max(0, mark.alpha - dt / 160);
+    if (!mark.alpha) { fades.cells.delete(key); continue; }
+    if (mark.pat !== t.pat || mark.row >= steps) continue;
+    ctx.globalAlpha = gridA * mark.alpha;
+    dot(ox + (mark.col + 0.5) * cell, oy + (mark.row + 0.5) * cell, r, KEY_HIGHLIGHT);
   }
   ctx.globalAlpha = 1;
   drawLabels(ox, oy + S, cell, nc, off, t.sound.kind !== 'kit');

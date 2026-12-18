@@ -123,6 +123,7 @@ export function transposeAt(beat = state.beat) {
   }
   return shift;
 }
+export const noteTriggers = new WeakMap();
 export function triggerStep(t, step, beat = state.beat) {
   if (!t.sound || isMetaTrack(t)) return;
   const p = patternOf(t), sec = 60 / state.bpm / p.rate;
@@ -131,5 +132,6 @@ export function triggerStep(t, step, beat = state.beat) {
     if (n.start !== step) continue;
     const m = t.sound.kind === 'mono' ? cutBy(p.notes, n) : null;
     tone(n.deg + shift, (m ? m.start - n.start : n.len) * sec, t);
+    noteTriggers.set(n, { at: performance.now(), len: m ? m.start - n.start : n.len });
   }
 }
