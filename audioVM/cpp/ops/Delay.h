@@ -5,6 +5,10 @@
 
 using namespace AudioVM;
 
+static inline float lerp(float a, float b, float p) {
+    return a + (b-a)*p;
+}
+
 class FilterDelay { // canonical use: read > process > write
 public:
     static const int MaxBlockSize = 64;
@@ -40,6 +44,57 @@ public:
     }
 
 private:
+    Reader getReader(Reader &R, FilterDesign filter, float lagTarget, int numSamples, bool didPreWrite) {
+        int bufSize = getLength();
+        if (lagTarget >= bufSize-numSamples) {
+            DEBUGCHECK(0);
+            lagTarget = bufSize-numSamples;
+        }
+        float currLag = getLag(R) - didPreWrite * numSamples;
+        if (currLag >= mNumWritten-2) {
+            setLag(R, lagTarget);
+        }
+        if (R.pos<0) {
+            R.pos = mWritePos - lagTarget + bufSize * (lagTarget > mWritePos);
+        }
+        float deltaLag = lagTarget - currLag; // dLag = N*(1-s0) + N*N/2*d = N*(1-s0-d*N/2) --> d = -dLag*2/N-s0+2
+        float endSpeed = std::clamp(1 - 1e-3f * deltaLag, .5f, 2.f); //-deltaLag*2/numSamples - R->speed+2; //
+        float speedStep = (endSpeed-R.speed) / (1.5f * numSamples);
+        speedStep /= (1 + 1e3f * fabsf(speedStep));
+        
+        const float fIn = 2 * filter.frequency;
+        const float fMix = std::min(1.f, 10 * fabsf(filter.ampHi - filter.ampLo) / (filter.ampHi + filter.ampLo));
+        const float f = std::clamp(1.f + fMix * (fIn - 1), 1e-5f, 1.f);
+        const float pMax = -0.602f;
+        Reader T, S;
+        T.ai = f*(2-f) * (1-pMax);
+        T.b0 = lerp(filter.ampHi, std::max(0.f, filter.ampHi-filter.ampLo) - (1+pMax), f*f);
+        T.b1 = filter.ampLo - T.b0;
+        assert(fabsf(1-T.ai)<1);
+        
+        float step = 1.f/numSamples;
+        S.ai = step * (T.ai - R.ai);
+        S.b0 = step * (T.b0 - R.b0);
+        S.b1 = step * (T.b1 - R.b1);
+
+        R.pos -= bufSize * floorf(R.pos / bufSize);
+        
+        return S;
+    }
+    float readSample(Reader &R, Reader &S) {
+        R.ai += S.ai;
+        R.b0 += S.b0;
+        R.b1 += S.b1;
+        int subPos = (int)(R.pos * InterpTab::SubSteps);
+        int i0 = subPos >> InterpTab::Bits, iTab = subPos & InterpTab::SubMask;
+        float read = InterpTab::lookup(&mBuf[i0], iTab);
+        R.s1 += R.ai * (read - R.s1);
+        float output = R.b0 * read + R.b1 * R.s1;
+        
+        R.speed += S.speed;
+        R.pos += R.speed;
+        return output;
+    }
     static const int Pad = 4, TabLag = 1;
     std::vector<float> mBuf;
     int mWritePos = 0, mNumWritten = 0;
@@ -77,64 +132,18 @@ float FilterDelay::getLag(Reader &R) {
 void FilterDelay::setLag(Reader &R, float lag) {
     R.pos = mWritePos - (lag+TabLag) + getLength() * (mWritePos < (lag+TabLag));
 }
-static inline float lerp(float a, float b, float p) {
-    return a + (b-a)*p;
-}
 
 void FilterDelay::read(float *outBuf, int numSamples, float lagTarget, FilterDesign filter, Reader *reader, bool preWrite) {
-    int bufSize = getLength();
-    if (lagTarget >= bufSize-numSamples) {
-        DEBUGCHECK(0);
-        memset(outBuf, 0, numSamples * sizeof(float));
-        return;
-    }
-    Reader &R = (reader) ? *reader : mReader;
     
-    float currLag = getLag(R) - preWrite * numSamples;
-    if (currLag >= mNumWritten-2) {
-        setLag(R, lagTarget);
-    }
-    if (R.pos<0) {
-        R.pos = mWritePos - lagTarget + bufSize * (lagTarget > mWritePos);
-    }
-    float deltaLag = lagTarget - currLag; // dLag = N*(1-s0) + N*N/2*d = N*(1-s0-d*N/2) --> d = -dLag*2/N-s0+2
-    float endSpeed = std::clamp(1 - 1e-3f * deltaLag, .5f, 2.f); //-deltaLag*2/numSamples - R->speed+2; //
-    float speedStep = (endSpeed-R.speed) / (1.5f * numSamples);
-    speedStep /= (1 + 1e3f * fabsf(speedStep));
+    Reader &stateR = (reader) ? *reader : mReader;
+    Reader R = stateR, stepR = getReader(R, filter, lagTarget, numSamples, preWrite);
     
-    float s1 = R.s1, ai = R.ai, b0 = R.b0, b1 = R.b1, step = 1.f/numSamples;
-    const float fIn = 2 * filter.frequency;
-    const float fMix = std::min(1.f, 10 * fabsf(filter.ampHi - filter.ampLo) / (filter.ampHi + filter.ampLo));
-    const float f = std::clamp(1.f + fMix * (fIn - 1), 1e-5f, 1.f);
-    const float pMax = -0.602f;
-    Reader T;
-    T.ai = f*(2-f) * (1-pMax);
-    T.b0 = lerp(filter.ampHi, std::max(0.f, filter.ampHi-filter.ampLo) - (1+pMax), f*f);
-    T.b1 = filter.ampLo - T.b0;
-    assert(fabsf(1-T.ai)<1);
-    
-    const float stepAi = step * (T.ai - ai), stepB0 = step * (T.b0 - b0), stepB1 = step * (T.b1 - b1);
-    
-    R.pos -= bufSize * floorf(R.pos / bufSize);
     DEBUGCHECK(R.pos >= 0.f, "ModDelay reading before buffer!");
-    typedef long long SubType;
-    const SubType kNumSubBits = 16, nSub = ((SubType)1)<<kNumSubBits, kSubSize = bufSize*nSub, kTabMask = (1<<InterpTab::Bits)-1;
-    SubType subPos  = (SubType)(R.pos   * nSub + .5f);
-    SubType subStep = (SubType)(R.speed * nSub + .5f); //, subStepStep = (int)floorf(speedStep * nSub + .5f);
+    
     for (int i=0; i<numSamples; i++) {
-        subPos -= kSubSize * (subPos>=kSubSize);
-        float read = InterpTab::lookup(&mBuf[subPos>>kNumSubBits], (subPos>>(kNumSubBits-InterpTab::Bits)) & kTabMask);
-        
-        s1 += ai * (read - s1);
-        outBuf[i] = b0 * read + b1 * s1;
-        subPos  += subStep;
-        ai += stepAi;
-        b0 += stepB0;
-        b1 += stepB1;
+        outBuf[i] = readSample(R, stepR);
     }
-    R.pos = ((float)subPos) / nSub;
-    R.speed += numSamples * speedStep;
-    R.s1 = s1; R.ai = ai; R.b0 = b0; R.b1 = b1;
+    stateR = R; // work on copy to enable optimizations
 }
 static inline void copy(const float *src, float *dst, size_t N) {
 #if 0
