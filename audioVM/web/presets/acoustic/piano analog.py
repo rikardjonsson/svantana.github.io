@@ -23,6 +23,7 @@ with vm.poly(count=8, timeOut=2*release):
   filtered = vm.op("filterLP", {"frequency": filterHz, "Q": 0.5})(oscMix)
   mix += filtered
 
-mix = vm.add("../fx/stereo chorus.py", {"mix": 0.25})(mix)
+pChorus = vm.control("chorus", 0.25, range=[0,0.5])
+mix = vm.add("../fx/stereo chorus.py", {"mix": pChorus, "depth": 0.4})(mix)
 
 vm.op("audioOut", mix)

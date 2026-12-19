@@ -347,6 +347,16 @@ class VM:
             ids[op.name] = self.as_op(inputs[op.name]).name
         for port, source in midi.items():
             ids[port] = source.name
+        routed_controls = {
+            control_name: source
+            for control_name, source in controls.items()
+            if isinstance(source, Operator)
+        }
+        hide_child_controls = bool(routed_controls)
+        for control_name, source in routed_controls.items():
+            if source.vm is not self:
+                raise ValueError('Cannot mix different DSP vms')
+            ids[control_name] = source._snapshot().name if isinstance(source, Value) else source.name
 
         def translate(value):
             if isinstance(value, str):
@@ -367,6 +377,8 @@ class VM:
                 continue
             if op.type == 'midiBuffer' and op.name in midi:
                 continue
+            if op.type == 'control' and op.name in routed_controls:
+                continue
             if op.type == 'audioOut':
                 if op.name in outputs:
                     raise ValueError(f'Duplicate output {op.name!r}')
@@ -376,14 +388,15 @@ class VM:
             clone.vm = self
             clone.name = ids[op.name]
             clone.input = translate(op.input)
-            if op.type == 'control' and op.name in controls:
-                clone.input = controls[op.name]
-                if isinstance(clone.input, Value):
-                    clone.input = clone.input._snapshot().name
-                elif isinstance(clone.input, Operator):
-                    if clone.input.vm is not self:
-                        raise ValueError('Cannot mix different DSP vms')
-                    clone.input = clone.input.name
+            if op.type == 'control':
+                if op.name in controls:
+                    clone.input = controls[op.name]
+                if hide_child_controls:
+                    clone.type = 'const'
+                    if hasattr(clone, 'range'):
+                        del clone.range
+                    if hasattr(clone, 'step'):
+                        del clone.step
             clone.properties = translate(op.properties)
             self.program.append(clone)
         for port in midi_ports:

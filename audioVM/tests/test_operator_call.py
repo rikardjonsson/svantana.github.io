@@ -90,6 +90,45 @@ class OperatorCallTests(unittest.TestCase):
         self.assertEqual(controls["reverb.mix"], 0.25)
         self.assertEqual(output.type, "port")
 
+    def test_routed_control_wires_parent_and_hides_all_child_controls(self):
+        vm = VM()
+        source = vm.op("oscAnalog", {"note": 60})
+        p_chorus = vm.control("chorus", 0.25)
+        path = str(Path(__file__).resolve().parents[1] / "web/presets/fx/stereo chorus.py")
+        output = vm.add(path, {"mix": p_chorus, "rate": 2.0}, name="chorus_fx")(source)
+        self.assertEqual(output.type, "port")
+        controls = [op.name for op in vm.program if op.type == "control"]
+        self.assertEqual(controls, ["chorus"])
+        program = json.loads(vm.get_json())["program"]
+        by_id = {op["id"]: op for op in program}
+        self.assertNotIn("chorus_fx.mix", by_id)
+        self.assertEqual(by_id["chorus_fx.rate"]["type"], "const")
+        self.assertEqual(by_id["chorus_fx.rate"]["input"], 2.0)
+        self.assertNotIn("range", by_id["chorus_fx.rate"])
+        self.assertNotIn("step", by_id["chorus_fx.rate"])
+        self.assertIn("chorus", json.dumps(program))
+
+    def test_routed_value_snapshots_once_through_pending_patch(self):
+        vm = VM()
+        source = vm.op("oscAnalog", {"note": 60})
+        mod = vm.value(0.3, id="mod")
+        path = str(Path(__file__).resolve().parents[1] / "web/presets/fx/stereo chorus.py")
+        patch = vm.add(path, {"mix": mod}, name="chorus_fx")
+        self.assertEqual([op.type for op in vm.program if op.type == "value"], ["value"])
+        patch(source)
+        snapshots = [op for op in vm.program if op.type == "value" and op.input == "mod"]
+        self.assertEqual(len(snapshots), 1)
+        self.assertEqual([op.name for op in vm.program if op.type == "control"], [])
+
+    def test_routed_control_rejects_operator_from_other_vm(self):
+        vm = VM()
+        other = VM()
+        foreign = other.control("mix", 0.5)
+        source = vm.op("oscAnalog", {"note": 60})
+        path = str(Path(__file__).resolve().parents[1] / "web/presets/fx/stereo chorus.py")
+        with self.assertRaisesRegex(ValueError, "Cannot mix different DSP vms"):
+            vm.add(path, {"mix": foreign}, name="chorus_fx")(source)
+
     def test_include_rejects_unknown_controls(self):
         vm = VM()
         path = str(Path(__file__).resolve().parents[1] / "web/presets/acid bass.py")

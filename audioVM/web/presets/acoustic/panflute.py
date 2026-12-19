@@ -5,9 +5,9 @@ vm.set("blocksize", 16)
 
 pAttack = vm.control("attack", 0.5)
 pBreath = vm.control("breath", 0.2)
-pCut = vm.control("bright", 0.2, range=[0.01, 0.5]) * 2e4
+pCut = vm.control("bright", 0.3, range=[0.01, 0.5]) * 2e4
 
-feedback = 1 - pBreath ** 2
+feedback = 1 - pBreath ** 3
 gainIn = (1.1 - feedback**2) * 0.5
 release = 0.08
 mix = vm.op("buffer")
