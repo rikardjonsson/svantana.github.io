@@ -16,10 +16,15 @@ public:
     void reset();
     int getLength() { return (int)mBuf.size() - Pad; }
     
+    static const int PosBits = 16;
+    using PosType = long long;
+    static constexpr PosType PosOne = PosType(1) << PosBits;
+    
     struct Reader {
         Reader() { reset(); }
-        void reset() { pos=-1; speed=1; s1 = b0 = b1 = 0; ai = 1; }
-        float pos, speed, s1, ai, b0, b1;
+        void reset() { pos=-PosOne; speed=PosOne; s1 = b0 = b1 = 0; ai = 1; }
+        PosType pos, speed;
+        float s1, ai, b0, b1;
     } mReader; // default reader
     
     float getLag(Reader &R);
@@ -44,7 +49,24 @@ public:
     }
 
 private:
-    Reader getReader(Reader &R, FilterDesign filter, float lagTarget, int numSamples, bool didPreWrite) {
+    static PosType samplesToPos(float samples) {
+        return (PosType)floorf(samples * (float)PosOne + .5f);
+    }
+    inline float readSample(Reader &R, const Reader &S, int bufSize) const {
+        const PosType kSubSize = PosType(bufSize) << PosBits;
+        constexpr PosType kTabMask = (1<<InterpTab::Bits)-1;
+        float read = InterpTab::lookup(&mBuf[R.pos>>PosBits], (R.pos>>(PosBits-InterpTab::Bits)) & kTabMask);
+        R.s1 += R.ai * (read - R.s1);
+        float output = R.b0 * read + R.b1 * R.s1;
+        R.pos += R.speed;
+        R.pos -= kSubSize * (R.pos>=kSubSize);
+        R.speed += S.speed;
+        R.ai += S.ai;
+        R.b0 += S.b0;
+        R.b1 += S.b1;
+        return output;
+    }
+    __attribute__((always_inline)) Reader getReader(Reader &R, FilterDesign filter, float lagTarget, int numSamples, bool didPreWrite) {
         int bufSize = getLength();
         if (lagTarget >= bufSize-numSamples) {
             DEBUGCHECK(0);
@@ -55,11 +77,11 @@ private:
             setLag(R, lagTarget);
         }
         if (R.pos<0) {
-            R.pos = mWritePos - lagTarget + bufSize * (lagTarget > mWritePos);
+            R.pos = samplesToPos(mWritePos - lagTarget + bufSize * (lagTarget > mWritePos));
         }
         float deltaLag = lagTarget - currLag; // dLag = N*(1-s0) + N*N/2*d = N*(1-s0-d*N/2) --> d = -dLag*2/N-s0+2
         float endSpeed = std::clamp(1 - 1e-3f * deltaLag, .5f, 2.f); //-deltaLag*2/numSamples - R->speed+2; //
-        float speedStep = (endSpeed-R.speed) / (1.5f * numSamples);
+        float speedStep = (endSpeed - (float)R.speed / (float)PosOne) / (1.5f * numSamples);
         speedStep /= (1 + 1e3f * fabsf(speedStep));
         
         const float fIn = 2 * filter.frequency;
@@ -76,24 +98,12 @@ private:
         S.ai = step * (T.ai - R.ai);
         S.b0 = step * (T.b0 - R.b0);
         S.b1 = step * (T.b1 - R.b1);
+        S.speed = samplesToPos(speedStep);
 
-        R.pos -= bufSize * floorf(R.pos / bufSize);
+        const PosType lenPos = PosType(bufSize) << PosBits;
+        R.pos -= lenPos * (R.pos >= lenPos);
         
         return S;
-    }
-    float readSample(Reader &R, Reader &S) {
-        R.ai += S.ai;
-        R.b0 += S.b0;
-        R.b1 += S.b1;
-        int subPos = (int)(R.pos * InterpTab::SubSteps);
-        int i0 = subPos >> InterpTab::Bits, iTab = subPos & InterpTab::SubMask;
-        float read = InterpTab::lookup(&mBuf[i0], iTab);
-        R.s1 += R.ai * (read - R.s1);
-        float output = R.b0 * read + R.b1 * R.s1;
-        
-        R.speed += S.speed;
-        R.pos += R.speed;
-        return output;
     }
     static const int Pad = 4, TabLag = 1;
     std::vector<float> mBuf;
@@ -127,21 +137,23 @@ static inline float fastNegExp(float x) {
 float FilterDelay::getLag(Reader &R) {
     // Both heads live in [0, getLength()); wrapping by the padded buffer size
     // would report the lag Pad samples too long once per ring revolution.
-    return mWritePos - R.pos + getLength() * (mWritePos < R.pos) - TabLag;
+    const PosType lenPos = PosType(getLength()) << PosBits;
+    const PosType writePos = PosType(mWritePos) << PosBits;
+    return (float)(writePos - R.pos + lenPos * (writePos < R.pos)) / (float)PosOne - TabLag;
 }
 void FilterDelay::setLag(Reader &R, float lag) {
-    R.pos = mWritePos - (lag+TabLag) + getLength() * (mWritePos < (lag+TabLag));
+    const float target = lag + TabLag;
+    R.pos = samplesToPos(mWritePos - target + getLength() * (mWritePos < target));
 }
 
 void FilterDelay::read(float *outBuf, int numSamples, float lagTarget, FilterDesign filter, Reader *reader, bool preWrite) {
-    
     Reader &stateR = (reader) ? *reader : mReader;
-    Reader R = stateR, stepR = getReader(R, filter, lagTarget, numSamples, preWrite);
-    
-    DEBUGCHECK(R.pos >= 0.f, "ModDelay reading before buffer!");
-    
+    Reader R = stateR;
+    Reader stepR = getReader(R, filter, lagTarget, numSamples, preWrite);
+    DEBUGCHECK(R.pos >= 0, "ModDelay reading before buffer!");
+    int bufSize = getLength();
     for (int i=0; i<numSamples; i++) {
-        outBuf[i] = readSample(R, stepR);
+        outBuf[i] = readSample(R, stepR, bufSize);
     }
     stateR = R; // work on copy to enable optimizations
 }
