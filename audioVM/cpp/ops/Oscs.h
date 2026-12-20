@@ -87,6 +87,47 @@ private:
     float mPhase = 0.f, mPhaseStep = 0.f;
 };
 
+class FMOpFeedback : public Operator {
+public:
+    enum In  { FMSource, FreqHz, NoteNumber, Feedback, Reset, NumInputs };
+    enum Out { Output, NumOutputs };
+    int getNumPorts(Port::Dir dir) override { return (dir == Port::In) ? NumInputs : NumOutputs; }
+    std::string getPortName(Port::Dir dir, int index) override {
+        cStr i[]={"input", "frequency", "note", "feedback", "reset"};
+        cStr o[]={"output"};
+        return (dir == Port::In) ? i[index] : o[index];
+    }
+    Port::Rate getPortRate(Port::Dir dir, int index) override {
+        return ((dir==Port::Out && index==Output) || (dir==Port::In && index==FMSource)) ? Port::Full : Port::Block;
+    }
+    void process(Buffer *i, Buffer *o, int N) override {
+        float note = i[NoteNumber].value();
+        float hz = convertNoteToHz(note) + i[FreqHz].value();
+        float stepTrg = hz / mSamplerate, stepStep = 1 / mBlockSize;
+        float fbTrg = i[Feedback].value();
+        if (i[Reset].value() > 0.5f) {
+            mPhase = mOutput = 0.f;
+            mPhaseStep = stepTrg;
+            mFeedback = fbTrg;
+        }
+        float phase = mPhase, phaseStep = mPhaseStep;
+        float feedback = mFeedback, fbStep = (fbTrg - feedback) / N;
+        
+        float *fm = i[FMSource].data();
+        for (int n = 0; n < N; n++) {
+            phaseStep += stepStep * (stepTrg - phaseStep);
+            phase += phaseStep - floorf(phase);
+            feedback += fbStep;
+            o->data()[n] = mOutput = Fast::unitSin(phase + fm[n] + feedback * mOutput);
+        }
+        mPhase = phase;
+        mPhaseStep = phaseStep;
+        mFeedback = feedback;
+    }
+private:
+    float mPhase = 0.f, mPhaseStep = 0.f, mOutput = 0.f, mFeedback = 0.f;
+};
+
 class OscShape : public Operator {
 public:
     enum In  { FreqHz, NoteNumber, Shape, Reset, NumInputs };
@@ -217,6 +258,33 @@ public:
     }
 private:
     int mSeed = 0;
+};
+
+class Random : public Operator {
+public:
+    enum In  { Min, Max, NumInputs };
+    enum Out { Output, NumOutputs };
+    int getNumPorts(Port::Dir dir) override { return (dir == Port::In) ? NumInputs : NumOutputs; }
+    std::string getPortName(Port::Dir dir, int index) override {
+        cStr i[]={"min", "max"};
+        cStr o[]={"output"};
+        return (dir == Port::In) ? i[index] : o[index];
+    }
+    Port::Rate getPortRate(Port::Dir dir, int index) override {
+        return Port::Block;
+    }
+    static float rand(unsigned int& seed) {
+        seed = 1664525 * seed + 1013904223;
+        return 4.656612873077393e-10f * seed;
+    }
+    void process(Buffer *i, Buffer *o, int N) override {
+        float *dst = o[Output].data();
+        float vMin = i[Min].valueOrDefault(0.f);
+        float vMax = i[Max].valueOrDefault(1.f);
+        dst[0] = vMin + (vMax - vMin) * rand(mSeed);
+    }
+private:
+    unsigned int mSeed = 0;
 };
 
 namespace Blit {

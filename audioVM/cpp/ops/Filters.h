@@ -69,9 +69,9 @@ public:
     static inline float fastQuarterSin(float x) {
         return x * (3.141592653589793f + x * (-0.5663706143591725f + x * -3.4336293856408275f));
     }
-    static inline Coefs getCoefs(float f, float q) {
+    static inline Coefs getCoefs(float f, float qRoot) {
         // At low frequencies the gain at the specified frequency tends to 1 / r^2.
-        float r = 1.f / std::sqrt(std::max(0.0001f, q));
+        float r = 1.f / std::max(0.0001f, qRoot);
         float s = fastQuarterSin(std::min(0.5f, f)), s2 = s*s, r2=r*r;
         float u = (1+r2)*s2 / (1+r2*s2);
         Coefs C;

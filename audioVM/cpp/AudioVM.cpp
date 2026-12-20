@@ -170,11 +170,14 @@ Processor::Processor()
     registerType("greater", make<MathBinary<Greater>>(), "Outputs 1 when the first value is greater than the second.");
     registerType("greaterEqual", make<MathBinary<GreaterEqual>>(), "Outputs 1 when the first value is greater than or equal to the second.");
 
+    registerType("random", make<Random>(), "Generates a random number between min (0) and max (1)");
+    
     registerType("oscSin", make<OscSin>(), "Generates a sine wave from frequency or MIDI note input.");
     registerType("oscAnalog", make<OscAnalog>(), "Saw, Square, Pulse, Triangle wave generator with minimal alias");
     registerType("oscShape", make<OscShape>(), "Shaped Oscillator: -1: square, 0: sin, 1: saw");
     registerType("oscNoise", make<OscNoise>(), "Generates white noise.");
     registerType("oscFM", make<FMOp>(), "FM modulated sinewave oscillator");
+    registerType("oscFMFB", make<FMOpFeedback>(), "FM modulated sinewave oscillator with feedback");
     registerType("filterLP", make<FilterLP>(), "Applies a resonant low-pass filter to a full-rate signal.");
     registerType("filterBP", make<FilterBP>(), "Applies a resonant band-pass filter to a full-rate signal.");
     registerType("filterHP", make<FilterHP>(), "Applies a resonant high-pass filter to a full-rate signal.");
