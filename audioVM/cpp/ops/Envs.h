@@ -69,10 +69,10 @@ private:
 
 class EnvExp : public Operator {
 public:
-    enum In  { Gate, DecayTime, Repeats, RepeatTime, NumInputs };
+    enum In  { Reset, DecayTime, ResetTime, Repeats, RepeatTime, NumInputs };
     enum Out { Output, NumOutputs };
     std::string getPortName(Port::Dir dir, int index) override {
-        cStr i[]={"gate","decay","repeats","repeatTime"};
+        cStr i[]={"reset","decay", "resetTime", "repeats","repeatTime"};
         cStr o[]={"output"};
         return (dir==Port::In) ? i[index] : o[index];
     }
@@ -82,16 +82,19 @@ public:
     int getNumPorts(Port::Dir dir) override {
         return (dir == Port::Out) ? NumOutputs : NumInputs;
     }
-    void reset() override { mVal = 0.f; mGate = 0.f; mPhase = 0.f; mActive = false; }
+    void reset() override { mVal = 0.f; mPhase = 0.f; mActive = false; }
     void process(Buffer *i, Buffer *o, int N) override {
         float dt = N / mSamplerate;
-        const float gate = i[Gate].value();
-        const bool triggered = gate > .5f && mGate <= .5f;
-        mGate = gate;
-        if (triggered) {
+        bool reset = i[Reset].value();
+        if (reset) {
             mVal = 1.f;
-            mPhase = 0.f;
+            mPhase = i[ResetTime].value();
             mActive = true;
+        }
+        if (mPhase < 0.f) {
+            mPhase = std::min(0.f, mPhase + dt);
+            o[Output].set(0.f);
+            return;
         }
         if (!mActive) {
             o[Output].set(0.f);
@@ -101,7 +104,7 @@ public:
         const float tHalf = std::max(1e-20f, .31f * i[DecayTime].value());
         const int repeats = std::max(0, static_cast<int>(std::floor(i[Repeats].value())));
         const float repeatTime = i[RepeatTime].value();
-        if (!triggered) {
+        if (!reset) {
             // A missing repeatTime means a one-shot envelope, not an
             // immediate repeat.  Only schedule repeats when both values were
             // explicitly supplied and the requested repeat count remains.
@@ -119,7 +122,7 @@ public:
         }
     }
 private:
-    float mVal = 0.f, mGate = 0.f, mPhase = 0.f;
+    float mVal = 0.f, mPhase = 0.f;
     bool mActive = false;
 };
 

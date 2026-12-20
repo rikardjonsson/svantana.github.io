@@ -174,36 +174,48 @@ void FilterDelay::delayBlockIP(float *ioBuf, int N, float trgLag, FilterDesign f
     delayBlock(ioBuf, ioBuf, N, trgLag, filter);
 }
 
-void FilterDelay::allpassBlock(const float *inBuf, float *outBuf,  int N, float trgLag, FilterDesign filter, float nextApCoef) {
+void FilterDelay::allpassBlock(const float *inBuf, float *outBuf, int N, float trgLag, FilterDesign filter, float nextApCoef) {
     const int L = getLength();
-    if (L==0 || trgLag > L || trgLag < N+2) {
+    if (L == 0 || trgLag < 4 || trgLag > L - 2) {
         DEBUGCHECK(0, "FilterDelay::allpassBlock lag out of range!\n");
         return;
     }
-    DEBUGCHECK(N <= MaxBlockSize);
-    DEBUGCHECK(mWritePos <= L);
-    
-    float readBuf[MaxBlockSize], writeBuf[MaxBlockSize];
-    read(readBuf, N, trgLag, filter);
+    if (N <= 0) return;
+    mWritePos *= (mWritePos < L);
+
+    Reader R = mReader;
+    Reader stepR = getReader(R, filter, trgLag, N, false, 2);
     float apCoef = mAllpassCoef;
-    if (fabsf(apCoef-nextApCoef) > 1e-5f) {
-        float coefStep = (nextApCoef - apCoef) / std::max(N, 1024);
-        for (int i = 0; i < N; i++) {
-            float fb = inBuf[i] + apCoef * readBuf[i];
-            outBuf[i] = readBuf[i] - apCoef * fb;
-            writeBuf[i] = fb;
+    float coefStep = 0.f;
+    if (fabsf(apCoef - nextApCoef) > 1e-5f) {
+        coefStep = (nextApCoef - apCoef) / std::max(N, 1024);
+    }
+    int w = mWritePos;
+    for (int n = 0; n < N;) {
+        int chunk = std::min(N - n, L - w);
+        int mirror = std::min(chunk, std::max(0, Pad - w));
+        for (int i = 0; i < mirror; i++, n++, w++) {
+            float delayed = readSample(R, stepR, L);
+            float fb = inBuf[n] + apCoef * delayed;
+            outBuf[n] = delayed - apCoef * fb;
+            mBuf[w] = fb;
+            mBuf[L + w] = fb;
             apCoef += coefStep;
         }
-        mAllpassCoef = apCoef;
-    } else { // optimization: slightly faster without stepping allpass coef
-        for (int i = 0; i < N; i++) {
-            float fb = inBuf[i] + apCoef * readBuf[i];
-            outBuf[i] = readBuf[i] - apCoef * fb;
-            writeBuf[i] = fb;
+        float *dst = mBuf.data() + w;
+        for (int i = mirror; i < chunk; i++, n++, w++) {
+            float delayed = readSample(R, stepR, L);
+            float fb = inBuf[n] + apCoef * delayed;
+            outBuf[n] = delayed - apCoef * fb;
+            *dst++ = fb;
+            apCoef += coefStep;
         }
+        if (w == L) w = 0;
     }
-    
-    write(writeBuf, N);
+    mWritePos = w;
+    mNumWritten = std::min(mNumWritten + N, L);
+    mReader = R;
+    mAllpassCoef = apCoef;
 }
 void FilterDelay::diffuseBlock(float *io0, float *io1, int N, float trgLag, FilterDesign filter, float mixTrg) {
     const int L = getLength();
@@ -431,11 +443,11 @@ public:
         }
         const float maxSeconds = inputs[MaxSeconds].valueOrDefault(0.1f);
         mMaxSamples = std::max(1, static_cast<int>(std::ceil(maxSeconds * mSamplerate)));
-        if (mMaxSamples < mBlockSize + 3) {
-            throw std::runtime_error("allpass max must be at least one processing block plus three samples");
+        if (mMaxSamples < 5) {
+            throw std::runtime_error("allpass max must be at least five samples");
         }
-        // Keep the same block-sized safety margin as Delay so the maximum
-        // configured lag remains usable for a full allpass block.
+        // Match Delay's safety margin so the configured maximum lag remains
+        // addressable while streaming the allpass loop.
         mState->setup(mMaxSamples + 2*mBlockSize, false);
         mState->reset();
     }
@@ -445,7 +457,7 @@ public:
             throw std::runtime_error("allpass was not configured");
         }
         const float lagT = ins[TimeSeconds].value();
-        const float lagSamples = std::clamp(lagT * mSamplerate,  mBlockSize + 2.f, mMaxSamples - 1.f);
+        const float lagSamples = std::clamp(lagT * mSamplerate, 4.f, mMaxSamples - 1.f);
 
         float gainLo = ins[GainLo].valueOrDefault(1.f) * Delay::fastNegExp(lagT * ins[DampLo].valueOrDefault(0.f));
         float gainHi = 0.f;

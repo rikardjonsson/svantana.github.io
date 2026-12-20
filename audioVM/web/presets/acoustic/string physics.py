@@ -28,7 +28,7 @@ with vm.poly(count=8, timeOut=None) as voice:
   ap = vm.op("filterAP", {"frequency": 1/(pStiff*lag+1e-20), "Q": .5})(delay)
   sum = vm.op("buffer")
   with vm.when(midi.onset, timeOut=0.1):
-    envA = vm.op("envExp", {"gate": midi.onset, "decay": 0.01 + 0.1 * pFriction}) / (0.5 + pFriction)
+    envA = vm.op("envExp", {"reset": midi.onset, "decay": 0.01 + 0.1 * pFriction}) / (0.5 + pFriction)
     excite = vm.op("oscNoise") * (envA * (1 - pPluck)) + pPluck * envA
     excite = vm.op("filterBP", {"frequency": pFreq, "Q": pQ, "reset": midi.onset})(excite)
     sum += excite

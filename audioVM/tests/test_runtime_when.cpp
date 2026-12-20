@@ -341,7 +341,7 @@ int main() {
     envelopeProcessor.setup(44100.f, 1, 1, 16);
     envelopeProcessor.loadFromJSON(R"({"version":1,"program":[
         {"type":"control","id":"gate","input":0},
-        {"type":"envExp","id":"envelope","input":{"gate":"gate","decay":0.1}},
+        {"type":"envExp","id":"envelope","input":{"reset":"gate","decay":0.1}},
         {"type":"toAudio","id":"signal","input":"envelope"},
         {"type":"audioOut","id":"out","input":"signal"}
     ]})");
@@ -999,7 +999,7 @@ int main() {
     heldKill.loadFromJSON(R"({"version":1,"blocksize":10,"program":[
         {"type":"buffer","id":"mix"},
         {"type":"polyStart","id":"voices","input":{"count":1}},
-        {"type":"envExp","id":"env","input":{"gate":"midi.gate","decay":0.05}},
+        {"type":"envExp","id":"env","input":{"reset":"midi.onset","decay":0.05}},
         {"type":"const","id":"threshold","input":0.0001},
         {"type":"sub","id":"priorityValue","input":["env","threshold"]},
         {"type":"voicePriority","id":"priority","input":"priorityValue"},

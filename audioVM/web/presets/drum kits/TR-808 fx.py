@@ -1,7 +1,7 @@
 import audioVM
 vm = audioVM.VM()
 
-x = vm.add("808.py")
+x = vm.add("TR-808.py")
 x = vm.add("../fx/reverbFDN.py", {"mix": 0.3, "decay": 0.1})(x)
 x = vm.add("../fx/compressor.py")(x)
 

@@ -17,7 +17,8 @@ bool checkGain(const char* name) {
         filter.mBlockSize = blockSize;
         float input[blockSize], output[blockSize], reset = 0, compensate = 0;
         float hz = frequency;
-        AudioVM::Buffer in[] = {input, &hz, &gain, &reset, &compensate};
+        float q = std::sqrt(gain);
+        AudioVM::Buffer in[] = {input, &hz, &q, &reset, &compensate};
         in[FilterLP::NumInputs].connected = true;
         AudioVM::Buffer out[] = {output};
         double inputEnergy = 0, outputEnergy = 0;

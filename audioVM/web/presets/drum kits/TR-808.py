@@ -12,45 +12,47 @@ noise = vm.op("oscNoise")
 
 # bass
 onset = kit.kick.onset
-envA = vm.op("envExp", {"gate": onset, "decay": (.01 + unitLength)})
+envA = vm.op("envExp", {"reset": onset, "decay": (.01 + unitLength)})
 with vm.when(envA > 1e-3):
-  envF = vm.op("envExp", {"gate": onset, "decay": 0.05})
+  envF = vm.op("envExp", {"reset": onset, "decay": 0.05})
   sin  = vm.op("oscSin", {"frequency": (60 + 100 * envF) * (.5 + unitPitch), "reset": onset})
   mix += sin * (envA * 0.7)
 
 # rimshot
 onset = kit.rimshot.onset
-envA = vm.op("envExp", {"gate": onset, "decay": .015})
+envA = vm.op("envExp", {"reset": onset, "decay": .015})
 with vm.when(envA > 1e-3):
   osc1 = vm.op("oscSin", {"frequency": 460, "reset": onset})
   osc2 = vm.op("oscSin", {"frequency": 1.7e3, "reset": onset})
   rim = osc1 + osc2 * envA # double envelope
   rim = vm.op("saturation", {"pre-gain": 3.0 * envA, "post-gain": 0.5})(rim)
-  rim = vm.op("filterHP", {"frequency": 500, "Q": 0.5})(rim)
+  rim = vm.op("filterHP", {"frequency": 500, "Q": 0.7})(rim)
   mix += rim
 
 # snare
 onset = kit.snare.onset
-envA = vm.op("envExp", {"gate": onset, "decay": (.01 + 0.5 * unitLength)})
+envA = vm.op("envExp", {"reset": onset, "decay": (.02 + 0.3 * unitLength)})
 with vm.when(envA > 1e-3):
   freq = 100 + 200 * unitPitch
   sin  = vm.op("oscSin", {"frequency": freq, "reset": onset})
   sin2  = vm.op("oscSin", {"frequency": 1.97 * freq, "reset": onset})
-  env2 = vm.op("envExp", {"gate": onset, "decay": (.01 + 0.1 * unitLength)})
-  noiBP = vm.op("filterBP", {"frequency": 3.5e3, "Q": 2, "reset": onset})(noise)
+  env2 = vm.op("envExp", {"reset": onset, "decay": (.01 + 0.1 * unitLength)})
+  noiBP = vm.op("filterBP", {"frequency": 3.5e3, "Q": 1.4, "reset": onset})(noise)
   mix += (sin + noiBP) * (envA * 0.5) + sin2 * (env2 * 0.5)
 
 # clap
 onset = kit.clap.onset
-envA = vm.op("envExp", {"gate": onset, "decay": (.01 + 0.3 * unitLength), "repeats": 2, "repeatTime": 0.028})
+envR = vm.op("envExp", {"reset": onset, "decay": 0.015, "repeats": 2, "repeatTime": 0.015})
+envD = vm.op("envExp", {"reset": onset, "decay": .04 + 0.25 * unitLength, "resetTime": -0.035})
+envA = envR + envD
 with vm.when(envA > 1e-3):
-  noiBP = vm.op("filterBP", {"frequency": 1e3 + 1e3 * unitPitch, "Q": 2, "reset": onset})(noise)
-  mix += noiBP * envA
+  noiBP = vm.op("filterBP", {"frequency": 700 + 1e3 * unitPitch, "Q": 1.3, "reset": onset})(noise * envA)
+  mix += noiBP
 
 # toms
 for t in range(2):
   onset = kit.tom_lo.onset if t==0 else kit.tom_hi.onset
-  envA = vm.op("envExp", {"gate": onset, "decay": (.05 + 0.4 * unitLength)})
+  envA = vm.op("envExp", {"reset": onset, "decay": (.05 + 0.4 * unitLength)})
   with vm.when(envA > 1e-3):
     sin  = vm.op("oscSin", {"frequency": 100 + 85*t, "reset": onset})
     mix += sin * envA
@@ -67,22 +69,22 @@ with vm.when(oh_on):
 with vm.when(ch_on):
   hatOpen.write(0)
 
-envA = vm.op("envExp", {"gate": ch_on + oh_on, "decay": (.01 + hatOpen + 0.1 * unitLength)})
+envA = vm.op("envExp", {"reset": ch_on + oh_on, "decay": (.01 + hatOpen + 0.1 * unitLength)})
 with vm.when(envA > 1e-3):
   # Both hats use exactly the same noise source and filter; only decay differs.
-  hhBP = vm.op("filterHP", {"frequency": 8e3, "Q": 3, "reset": onset})(sumHH)
+  hhBP = vm.op("filterHP", {"frequency": 8e3, "Q": 1.7, "reset": onset})(sumHH)
   mix += hhBP * (envA * 0.2)
 
-envA = vm.op("envExp", {"gate": kit.cymbal.onset, "decay": (5.0 * unitLength)})
+envA = vm.op("envExp", {"reset": kit.cymbal.onset, "decay": (4.0 * unitLength)})
 with vm.when(envA > 1e-3):
-  BP = vm.op("filterHP", {"frequency": 7e3, "Q": 0.5, "reset": onset})(oscHH)
+  BP = vm.op("filterHP", {"frequency": 6e3, "Q": 1.2, "reset": onset})(oscHH)
   mix += BP * (envA * 0.5)
 
 # cowbell
 onset = kit.cowbell.onset
-envA = vm.op("envExp", {"gate": onset, "decay": (.07 + 0.5 * unitLength)})
+envA = vm.op("envExp", {"reset": onset, "decay": (.07 + 0.5 * unitLength)})
 with vm.when(envA > 1e-3):
-  env2 = vm.op("envExp", {"gate": onset, "decay": .02})
+  env2 = vm.op("envExp", {"reset": onset, "decay": .02})
   bp = vm.op("filterBP", {"frequency": 1e3, "Q": 1, "reset": onset})(oscCB)
   mix += bp * (envA * 0.1  + env2 * 0.2)
 

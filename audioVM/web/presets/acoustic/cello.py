@@ -25,5 +25,5 @@ with vm.poly(count=8, timeOut=release) as voice:
   envOut = vm.op("envADSR", {"gate":midi.gate, "a": 0, "d": 0, "s":1, "r": release})
   mix += sum * envOut
 
-bp = vm.op("filterBP", {"frequency": 1e3, "Q": 0.1})(mix)
+bp = vm.op("filterBP", {"frequency": 1e3, "Q": 0.3})(mix)
 vm.op("audioOut", bp)
