@@ -43,6 +43,7 @@ public:
     void delayBlock(const float *inBuf, float *outBuf, int N, float lag, FilterDesign filter = FilterDesign());
     void delayBlockIP(float *ioBuf, int N, float lag, FilterDesign filter = FilterDesign());
     void allpassBlock(const float *inBuf, float *outBuf, int N, float lag, FilterDesign filter = FilterDesign(), float apCoef = -.618f);
+    void combBlock(const float *inBuf, float *outBuf, int N, float lag, FilterDesign filter = FilterDesign(), float feedback = .5f);
     void diffuseBlock(float *io0, float *io1, int N, float lag, FilterDesign filter = FilterDesign(), float mix = 1);
     void diffuseBlock(float **ioBufs, int N, float lag, FilterDesign filter = FilterDesign(), float mix = 1) {
         diffuseBlock(ioBufs[0], ioBufs[1], N, lag, filter, mix);
@@ -66,11 +67,12 @@ private:
         R.b1 += S.b1;
         return output;
     }
-    __attribute__((always_inline)) Reader getReader(Reader &R, FilterDesign filter, float lagTarget, int numSamples, bool didPreWrite) {
+    __attribute__((always_inline)) Reader getReader(Reader &R, FilterDesign filter, float lagTarget, int numSamples, bool didPreWrite, int guardSamples = -1) {
         int bufSize = getLength();
-        if (lagTarget >= bufSize-numSamples) {
+        if (guardSamples < 0) guardSamples = numSamples;
+        if (lagTarget > bufSize-guardSamples) {
             DEBUGCHECK(0);
-            lagTarget = bufSize-numSamples;
+            lagTarget = bufSize-guardSamples;
         }
         float currLag = getLag(R) - didPreWrite * numSamples;
         if (currLag >= mNumWritten-2) {
@@ -225,6 +227,39 @@ void FilterDelay::allpassBlock(const float *inBuf, float *outBuf,  int N, float 
     }
     
     write(writeBuf, N);
+}
+void FilterDelay::combBlock(const float *inBuf, float *outBuf, int N, float trgLag, FilterDesign filter, float feedback) {
+    const int L = getLength();
+    if (L == 0 || trgLag < 4 || trgLag > L - 2) {
+        DEBUGCHECK(0, "FilterDelay::combBlock lag out of range!\n");
+        return;
+    }
+    if (N <= 0) return;
+    mWritePos *= (mWritePos < L);
+
+    Reader R = mReader;
+    Reader stepR = getReader(R, filter, trgLag, N, false, 2);
+    int w = mWritePos;
+    for (int n = 0; n < N;) {
+        int chunk = std::min(N - n, L - w);
+        int mirror = std::min(chunk, std::max(0, Pad - w));
+        for (int i = 0; i < mirror; i++, n++, w++) {
+            float y = inBuf[n] + feedback * readSample(R, stepR, L);
+            outBuf[n] = y;
+            mBuf[w] = y;
+            mBuf[L + w] = y;
+        }
+        float *dst = mBuf.data() + w;
+        for (int i = mirror; i < chunk; i++, n++, w++) {
+            float y = inBuf[n] + feedback * readSample(R, stepR, L);
+            outBuf[n] = y;
+            *dst++ = y;
+        }
+        if (w == L) w = 0;
+    }
+    mWritePos = w;
+    mNumWritten = std::min(mNumWritten + N, L);
+    mReader = R;
 }
 void FilterDelay::diffuseBlock(float *io0, float *io1, int N, float trgLag, FilterDesign filter, float mixTrg) {
     const int L = getLength();
@@ -477,6 +512,68 @@ public:
         FilterDelay::FilterDesign filter(gainLo, gainHi, ins[SplitFreq].valueOrDefault(1e6f) / mSamplerate);
 
         mState->allpassBlock(ins[Input].data(), outs[Output].data(), N, lagSamples, filter, ins[Feedback].valueOrDefault(-.618f));
+    }
+    void reset() override { mState->reset(); }
+
+private:
+    std::shared_ptr<FilterDelay> mState;
+    int mMaxSamples = 0;
+};
+
+// CombFilter feeds the filtered, modulated delay output back into the line
+// with a configurable coefficient, producing a resonant comb response.
+class CombFilter : public Operator {
+public:
+    enum In { Input, TimeSeconds, SplitFreq, GainLo, GainHi, DampLo, DampHi, Feedback, MaxSeconds, NumInputs };
+    enum Out { Output, NumOutputs };
+
+    CombFilter() : mState(std::make_shared<FilterDelay>()) {}
+
+    int getNumPorts(Port::Dir dir) override {
+        return dir == Port::In ? NumInputs : NumOutputs;
+    }
+    std::string getPortName(Port::Dir dir, int index) override {
+        static const cStr inputs[] = {"input", "time", "cutoff", "gain", "gain hi", "damp", "damp hi", "feedback", "max"};
+        static const cStr outputs[] = {"output"};
+        return dir == Port::In ? inputs[index] : outputs[index];
+    }
+    Port::Rate getPortRate(Port::Dir dir, int index) override {
+        if (dir == Port::Out) return Port::Full;
+        return index == Input ? Port::Full : Port::Block;
+    }
+
+    void init(const std::vector<Buffer>& inputs) override {
+        if (inputs.size() <= MaxSeconds || inputs[MaxSeconds].ptr == nullptr) {
+            throw std::runtime_error("combfilter requires a max input");
+        }
+        const float maxSeconds = inputs[MaxSeconds].valueOrDefault(0.1f);
+        mMaxSamples = std::max(1, static_cast<int>(std::ceil(maxSeconds * mSamplerate)));
+        if (mMaxSamples < 5) {
+            throw std::runtime_error("combfilter max must be at least five samples");
+        }
+        // Match Delay's safety margin so the configured maximum lag remains
+        // addressable while streaming the comb loop.
+        mState->setup(mMaxSamples + 2*mBlockSize, false);
+        mState->reset();
+    }
+
+    void process(Buffer* ins, Buffer* outs, int N) override {
+        if (mState->getLength() == 0) {
+            throw std::runtime_error("combfilter was not configured");
+        }
+        const float lagT = ins[TimeSeconds].value();
+        const float lagSamples = std::clamp(lagT * mSamplerate, 4.f, mMaxSamples - 1.f);
+
+        float gainLo = ins[GainLo].valueOrDefault(1.f) * Delay::fastNegExp(lagT * ins[DampLo].valueOrDefault(0.f));
+        float gainHi = 0.f;
+        if (ins[GainHi].hasData() || ins[DampHi].hasData()) {
+            gainHi = ins[GainHi].valueOrDefault(1.f);
+            gainHi *= Delay::fastNegExp(lagT * ins[DampHi].valueOrDefault(0.f));
+        }
+        FilterDelay::FilterDesign filter(gainLo, gainHi, ins[SplitFreq].valueOrDefault(1e6f) / mSamplerate);
+
+        mState->combBlock(ins[Input].data(), outs[Output].data(), N, lagSamples, filter,
+                          ins[Feedback].valueOrDefault(.5f));
     }
     void reset() override { mState->reset(); }
 
