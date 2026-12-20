@@ -34,4 +34,21 @@ meta + G: open the Genie pattern generator; move the mouse/trackpad to set densi
 
 the sound is a simple sinewave, for now
 
+## audio engine
+
+sequencing and dsp run in a c++/wasm engine (`soap/cpp/SoapEngine.*`) inside an
+audio worklet. each track is an audioVM processor (`../audioVM`) loaded with a
+preset patch from `presets/` (compiled to `engine/presets/*.json`).
+
+rebuild after changing engine or preset sources:
+
+    ./soap/scripts/build-presets.py
+    ./soap/scripts/build-wasm.sh
+
+tests (native, no browser; adapted from ../audioVM/scripts/test-presets.sh —
+sequencer unit test first, then every preset compiled fresh and rendered
+through the engine):
+
+    ./soap/scripts/test-presets.sh
+
 

@@ -1,5 +1,5 @@
 import { TRACK_COLORS, MASTER_COLOR, DEFAULT_SHIFT } from './config.js';
-import { setGain } from './audio.js';
+import { setGain } from './engine.js';
 
 export const state = {
   bpm: 100,

@@ -6,7 +6,7 @@ import { colOf } from './geometry.js';
 import { capsule, dot, drawNotes } from './glyphs.js';
 import { drawMeter, drawMaster, drawPicker, drawLabels, drawPatternProps } from './panels.js';
 import { drawGenie } from './genie.js';
-import { meter } from '../audio.js';
+import { meter } from '../engine.js';
 import { patternOf, rowOf } from '../pattern.js';
 
 export function drawMain(t, x0, w, oy, cell, r, erasing) {

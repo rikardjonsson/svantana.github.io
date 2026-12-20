@@ -1,8 +1,8 @@
 import { MIDDLE, KINDS, PRESETS, RATES, DEFAULT_SHIFT } from './config.js';
 import { home, setKey } from './keyboard.js';
 import { state, PROPS, newTrack } from './state.js';
-import { tone, release, allOff, audio, audition } from './audio.js';
-import { eraseNow, addNote, isMono, isMetaTrack, isMelodic, transposeAt, endOf, triggerStep, patternOf, rowOf, setRow, setSteps, makePattern, isEmptyPattern, patternDefaults } from './pattern.js';
+import { ensureEngine, resumeEngine, engineNoteOn, engineNoteOff, enginePreviewOn, enginePreviewOff, engineAllOff, engineSetBeatPos, syncEngineState } from './engine.js';
+import { eraseNow, addNote, isMono, isMetaTrack, isMelodic, endOf, patternOf, rowOf, setRow, setSteps, makePattern, isEmptyPattern, patternDefaults } from './pattern.js';
 import { openGenie, moveGenie, keepGenie, dropGenie } from './genie.js';
 
 // The key left of 1. On Mac ISO keyboards it reports IntlBackslash, and the key left of Z reports
@@ -27,23 +27,25 @@ function changePatProp(t, d) {
 }
 
 function togglePlay() {
-  audio();
+  ensureEngine();
+  resumeEngine();
   state.playing = !state.playing;
   const t = state.tracks[state.cur], edit = state.edit;
   state.edit = null;
   if (state.playing) {
     state.sel = null;
     if (!t.master && rowOf(t) === 0) state.fresh = true;
-    for (const x of state.tracks) if (!x.master) triggerStep(x, rowOf(x));
   } else {
-    allOff();
+    engineAllOff();
     if (t.master) state.beat = Math.floor(state.beat * 4) / 4;
     else {
       const p = patternOf(t);
       const r = edit != null ? Math.max(0, Math.min(p.steps - 1, edit)) : rowOf(t);
       state.beat = r / p.rate;
     }
+    engineSetBeatPos(state.beat);
   }
+  syncEngineState(state);
 }
 
 function onKeydown(e) {
@@ -198,7 +200,7 @@ function onKeydown(e) {
       const k = home.findIndex(x => x.code === e.code);
       const kind = KINDS[p.col], preset = PRESETS[kind][p.row];
       if (kind !== 'meta' && k >= 0 && !e.repeat && !state.held[e.code] && !(kind === 'kit' && k >= preset.n)) {
-        const h = audition({ kind, ...preset }, kind === 'kit' ? k : k + 7 * t.oct + t.sh);
+        const h = enginePreviewOn({ kind, ...preset }, kind === 'kit' ? k : k + 7 * t.oct + t.sh);
         h.track = null;
         h.rec = false;
         state.held[e.code] = h;
@@ -326,8 +328,12 @@ function onKeydown(e) {
   if (k < 0 || e.repeat || state.held[e.code] || (t.sound.kind === 'kit' && k >= t.sound.n)) return;
   state.mode = 2; // playing a note switches to pattern-edit
   const deg = t.sound.kind === 'kit' ? k : k + 7 * t.oct + t.sh;
-  const shift = isMelodic(t) ? transposeAt(state.beat) : 0;
-  const h = isMetaTrack(t) ? { once: true, oscs: [] } : tone(deg + shift, 0, t);
+  // Raw (untransposed) degree: the engine applies transpose/meta shifts,
+  // and the capture buffer stores the same degree the pattern will hold.
+  const trackIdx = state.tracks.indexOf(t);
+  syncEngineState(state); // ensure the track's sound is queued before the note
+  engineNoteOn(trackIdx, deg);
+  const h = { once: true, oscs: [], trackIdx };
   h.deg = deg;
   h.track = t;
   // detached playback editing is manual edit mode: live keys do not enter capture/record
@@ -347,7 +353,8 @@ function onKeyup(e) {
   const h = state.held[e.code];
   if (!h) return;
   delete state.held[e.code];
-  release(h);
+  if (h.preview) enginePreviewOff(h.deg);
+  else if (h.trackIdx != null) engineNoteOff(h.trackIdx, h.deg);
   if (!h.rec) return;
   const p = patternOf(h.track);
   const steps = (performance.now() - h.t0) / 1000 * state.bpm / 60 * p.rate;

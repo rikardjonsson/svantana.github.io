@@ -4,8 +4,8 @@ import { initKeyboard } from './keyboard.js';
 import { initInput } from './input.js';
 import { resize } from './render/canvas.js';
 import { draw } from './render/tracks.js';
-import { updateMeters } from './audio.js';
-import { trimPatterns, dedupeStarts, eraseAt, editRow, triggerStep } from './pattern.js';
+import { updateMeters, updateBeat, syncEngineState } from './engine.js';
+import { trimPatterns, dedupeStarts, eraseAt, editRow, rowOf } from './pattern.js';
 
 document.documentElement.style.setProperty('--bg', TRACK_COLORS[0]);
 initKeyboard();
@@ -14,9 +14,11 @@ resize();
 initInput();
 
 let last = performance.now();
+let prevRow = -1;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  updateBeat(state);
   updateMeters(state.tracks, dt);
   for (const t of state.tracks) {
     if (t.master) continue;
@@ -30,21 +32,20 @@ function frame(now) {
     state.eStart = 0;
   }
   if (state.playing) {
-    const old = state.beat;
-    state.beat += dt * state.bpm / 60;
-    for (const t of state.tracks) {
-      if (t.master) continue;
-      const p = t.patterns[t.pat];
-      const oldStep = Math.floor(old * p.rate), step = Math.floor(state.beat * p.rate);
-      if (step === oldStep) continue;
-      const local = ((step % p.steps) + p.steps) % p.steps;
-      if (t === state.tracks[state.cur] && ((state.eHeld && state.meta) || state.bs)) eraseAt(editRow(t));
-      const hitBeat = state.beat;
-      if (local % 2 && state.swing > 0) setTimeout(() => triggerStep(t, local, hitBeat), state.swing / 100 * 0.5 * 60000 / state.bpm / p.rate);
-      else triggerStep(t, local, hitBeat);
-      if (t === state.tracks[state.cur] && local === 0) state.fresh = true;
+    const t = state.tracks[state.cur];
+    if (!t.master) {
+      const row = rowOf(t);
+      if (row !== prevRow) {
+        if ((state.eHeld && state.meta) || state.bs) eraseAt(editRow(t));
+        if (row === 0) state.fresh = true;
+        prevRow = row;
+      }
     }
+  } else {
+    prevRow = -1;
   }
+  // Mirror pattern/sound/transport edits into the C++ engine (dirty-checked).
+  syncEngineState(state);
   draw();
   requestAnimationFrame(frame);
 }

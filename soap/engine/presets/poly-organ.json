@@ -1,0 +1,28 @@
+{
+	"version": 1,
+	"polyphony":1,
+	"program": [
+		{"type": "control", "id": "attack", "input": 0.01, "range": [0.001, 2]},
+		{"type": "control", "id": "release", "input": 0.06, "range": [0.01, 4]},
+		{"type": "control", "id": "cutoff", "input": 1800, "range": [50, 20000]},
+		{"type": "control", "id": "detune", "input": 4, "range": [0, 50]},
+		{"type": "buffer", "id": "buffer1"},
+		{"type": "polyStart", "id": "polyStart1", "input": {"count": 8}},
+		{"type": "envADSR", "id": "envADSR1", "input": {"gate": "midi.gate", "a": "attack", "d": 0.05, "s": 0.9, "r": "release"}},
+		{"type": "oscAnalog", "id": "oscAnalog1", "input": {"note": "midi.note", "color": 1.0, "pulse amount": 1.0, "pulse width": 0.45, "unison count": 2, "unison spread": "detune"}},
+		{"type": "filterLP", "id": "filterLP1", "input": {"frequency": "cutoff", "Q": 0.7, "input": "oscAnalog1"}},
+		{"type": "mul", "id": "mul1", "input": ["filterLP1", "envADSR1"]},
+		{"type": "const", "id": "const1", "input": 0.35},
+		{"type": "mul", "id": "mul2", "input": ["mul1", "const1"]},
+		{"type": "iadd", "id": "iadd1", "input": ["buffer1", "mul2"]},
+		{"type": "meanSquare", "id": "meanSquare1", "input": "mul2"},
+		{"type": "const", "id": "const2", "input": 1e-08},
+		{"type": "less", "id": "less1", "input": ["meanSquare1", "const2"]},
+		{"type": "const", "id": "const3", "input": 0},
+		{"type": "equal", "id": "equal1", "input": ["midi.gate", "const3"]},
+		{"type": "mul", "id": "mul3", "input": ["less1", "equal1"]},
+		{"type": "voiceKill", "id": "voiceKill1", "input": {"condition": "mul3", "timeOut": 0.1}},
+		{"type": "polyEnd", "id": "polyEnd1"},
+		{"type": "audioOut", "id": "audioOut1", "input": "buffer1"}
+	]
+}

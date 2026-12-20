@@ -39,26 +39,28 @@ export const SCALE = [0, 2, 4, 5, 7, 9, 11];
 export const MIDDLE = ['KeyA','KeyS','KeyD','KeyF','KeyG','KeyH','KeyJ','KeyK','KeyL','Semicolon','Quote','Backslash'];
 export const DEFAULT_LABEL = { Semicolon: '□', Quote: '□', Backslash: '□' };
 
-// Sound presets (kit: p = pitch multiplier, d = decay multiplier)
-// Meta tracks are not sound generators; they control other tracks.
+// Sound presets. `patch` is the AudioVM preset id (soap/presets/<patch>.py,
+// compiled to soap/engine/presets/<patch>.json); all DSP runs in the C++
+// SoapEngine. Meta tracks are not sound generators; they control other tracks.
 export const KINDS = ['mono', 'poly', 'kit', 'meta'];
+export const KIND_ID = { mono: 1, poly: 2, kit: 3, meta: 4 };
 export const PRESETS = {
   mono: [
-    { name: 'Sine', wave: 'sine', a: 0.01, r: 0.08 },
-    { name: 'Saw', wave: 'sawtooth', a: 0.01, r: 0.1, lp: 1800 },
-    { name: 'Square', wave: 'square', a: 0.01, r: 0.1, lp: 1500 },
-    { name: 'Triangle', wave: 'triangle', a: 0.01, r: 0.08 }
+    { name: 'Sine', patch: 'mono-sine' },
+    { name: 'Saw', patch: 'mono-saw' },
+    { name: 'Square', patch: 'mono-square' },
+    { name: 'Triangle', patch: 'mono-triangle' }
   ],
   poly: [
-    { name: 'Pad', wave: 'sawtooth', det: 8, a: 0.08, r: 0.5, lp: 1400 },
-    { name: 'Strings', wave: 'sawtooth', det: 12, a: 0.06, r: 0.3, lp: 2600 },
-    { name: 'Organ', wave: 'square', det: 4, a: 0.01, r: 0.06, lp: 1800 },
-    { name: 'Keys', wave: 'triangle', det: 3, a: 0.005, r: 0.3 }
+    { name: 'Pad', patch: 'poly-pad' },
+    { name: 'Strings', patch: 'poly-strings' },
+    { name: 'Organ', patch: 'poly-organ' },
+    { name: 'Keys', patch: 'poly-keys' }
   ],
   kit: [
-    { name: '808', n: 8, p: 1, d: 1.4 },
-    { name: 'Acoustic', n: 9, p: 1.5, d: 0.8 },
-    { name: 'Lo-fi', n: 5, p: 0.8, d: 0.6 }
+    { name: '808', patch: 'kit-808', n: 8 },
+    { name: 'Acoustic', patch: 'kit-acoustic', n: 9 },
+    { name: 'Lo-fi', patch: 'kit-lofi', n: 5 }
   ],
   meta: [
     { name: 'Transpose', control: 'transpose' }

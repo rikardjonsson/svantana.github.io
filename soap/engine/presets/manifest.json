@@ -1,0 +1,363 @@
+{
+ "kit-808": {
+  "file": "kit-808.json",
+  "controls": [
+   {
+    "name": "pitch",
+    "index": 0,
+    "default": 1.0,
+    "range": [
+     0.5,
+     2
+    ]
+   },
+   {
+    "name": "length",
+    "index": 1,
+    "default": 1.4,
+    "range": [
+     0.2,
+     3
+    ]
+   }
+  ]
+ },
+ "kit-acoustic": {
+  "file": "kit-acoustic.json",
+  "controls": [
+   {
+    "name": "pitch",
+    "index": 0,
+    "default": 1.5,
+    "range": [
+     0.5,
+     2.5
+    ]
+   },
+   {
+    "name": "length",
+    "index": 1,
+    "default": 0.8,
+    "range": [
+     0.2,
+     3
+    ]
+   }
+  ]
+ },
+ "kit-lofi": {
+  "file": "kit-lofi.json",
+  "controls": [
+   {
+    "name": "pitch",
+    "index": 0,
+    "default": 0.8,
+    "range": [
+     0.5,
+     2
+    ]
+   },
+   {
+    "name": "length",
+    "index": 1,
+    "default": 0.6,
+    "range": [
+     0.2,
+     3
+    ]
+   }
+  ]
+ },
+ "mono-saw": {
+  "file": "mono-saw.json",
+  "controls": [
+   {
+    "name": "attack",
+    "index": 0,
+    "default": 0.01,
+    "range": [
+     0.001,
+     1
+    ]
+   },
+   {
+    "name": "release",
+    "index": 1,
+    "default": 0.1,
+    "range": [
+     0.01,
+     2
+    ]
+   },
+   {
+    "name": "cutoff",
+    "index": 2,
+    "default": 1800,
+    "range": [
+     50,
+     20000
+    ]
+   }
+  ]
+ },
+ "mono-sine": {
+  "file": "mono-sine.json",
+  "controls": [
+   {
+    "name": "attack",
+    "index": 0,
+    "default": 0.01,
+    "range": [
+     0.001,
+     1
+    ]
+   },
+   {
+    "name": "release",
+    "index": 1,
+    "default": 0.08,
+    "range": [
+     0.01,
+     2
+    ]
+   },
+   {
+    "name": "cutoff",
+    "index": 2,
+    "default": 20000,
+    "range": [
+     50,
+     20000
+    ]
+   }
+  ]
+ },
+ "mono-square": {
+  "file": "mono-square.json",
+  "controls": [
+   {
+    "name": "attack",
+    "index": 0,
+    "default": 0.01,
+    "range": [
+     0.001,
+     1
+    ]
+   },
+   {
+    "name": "release",
+    "index": 1,
+    "default": 0.1,
+    "range": [
+     0.01,
+     2
+    ]
+   },
+   {
+    "name": "cutoff",
+    "index": 2,
+    "default": 1500,
+    "range": [
+     50,
+     20000
+    ]
+   }
+  ]
+ },
+ "mono-triangle": {
+  "file": "mono-triangle.json",
+  "controls": [
+   {
+    "name": "attack",
+    "index": 0,
+    "default": 0.01,
+    "range": [
+     0.001,
+     1
+    ]
+   },
+   {
+    "name": "release",
+    "index": 1,
+    "default": 0.08,
+    "range": [
+     0.01,
+     2
+    ]
+   },
+   {
+    "name": "cutoff",
+    "index": 2,
+    "default": 20000,
+    "range": [
+     50,
+     20000
+    ]
+   }
+  ]
+ },
+ "poly-keys": {
+  "file": "poly-keys.json",
+  "controls": [
+   {
+    "name": "attack",
+    "index": 0,
+    "default": 0.005,
+    "range": [
+     0.001,
+     2
+    ]
+   },
+   {
+    "name": "release",
+    "index": 1,
+    "default": 0.3,
+    "range": [
+     0.01,
+     4
+    ]
+   },
+   {
+    "name": "cutoff",
+    "index": 2,
+    "default": 20000,
+    "range": [
+     50,
+     20000
+    ]
+   },
+   {
+    "name": "detune",
+    "index": 3,
+    "default": 3,
+    "range": [
+     0,
+     50
+    ]
+   }
+  ]
+ },
+ "poly-organ": {
+  "file": "poly-organ.json",
+  "controls": [
+   {
+    "name": "attack",
+    "index": 0,
+    "default": 0.01,
+    "range": [
+     0.001,
+     2
+    ]
+   },
+   {
+    "name": "release",
+    "index": 1,
+    "default": 0.06,
+    "range": [
+     0.01,
+     4
+    ]
+   },
+   {
+    "name": "cutoff",
+    "index": 2,
+    "default": 1800,
+    "range": [
+     50,
+     20000
+    ]
+   },
+   {
+    "name": "detune",
+    "index": 3,
+    "default": 4,
+    "range": [
+     0,
+     50
+    ]
+   }
+  ]
+ },
+ "poly-pad": {
+  "file": "poly-pad.json",
+  "controls": [
+   {
+    "name": "attack",
+    "index": 0,
+    "default": 0.08,
+    "range": [
+     0.001,
+     2
+    ]
+   },
+   {
+    "name": "release",
+    "index": 1,
+    "default": 0.5,
+    "range": [
+     0.01,
+     4
+    ]
+   },
+   {
+    "name": "cutoff",
+    "index": 2,
+    "default": 1400,
+    "range": [
+     50,
+     20000
+    ]
+   },
+   {
+    "name": "detune",
+    "index": 3,
+    "default": 8,
+    "range": [
+     0,
+     50
+    ]
+   }
+  ]
+ },
+ "poly-strings": {
+  "file": "poly-strings.json",
+  "controls": [
+   {
+    "name": "attack",
+    "index": 0,
+    "default": 0.06,
+    "range": [
+     0.001,
+     2
+    ]
+   },
+   {
+    "name": "release",
+    "index": 1,
+    "default": 0.3,
+    "range": [
+     0.01,
+     4
+    ]
+   },
+   {
+    "name": "cutoff",
+    "index": 2,
+    "default": 2600,
+    "range": [
+     50,
+     20000
+    ]
+   },
+   {
+    "name": "detune",
+    "index": 3,
+    "default": 12,
+    "range": [
+     0,
+     50
+    ]
+   }
+  ]
+ }
+}

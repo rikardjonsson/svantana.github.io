@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { tone } from './audio.js';
+import { engineSetBeatPos } from './engine.js';
 
 export const isMono = t => !!t.sound && t.sound.kind === 'mono';
 export const isMelodic = t => !!t.sound && (t.sound.kind === 'mono' || t.sound.kind === 'poly');
@@ -62,6 +62,7 @@ export function setRow(t, row) {
   const p = patternOf(t);
   const r = ((row % p.steps) + p.steps) % p.steps;
   state.beat = r / p.rate;
+  engineSetBeatPos(state.beat);
 }
 export function setSteps(p, steps) {
   p.steps = Math.max(1, Math.min(16, steps));
@@ -123,13 +124,5 @@ export function transposeAt(beat = state.beat) {
   }
   return shift;
 }
-export function triggerStep(t, step, beat = state.beat) {
-  if (!t.sound || isMetaTrack(t)) return;
-  const p = patternOf(t), sec = 60 / state.bpm / p.rate;
-  const shift = isMelodic(t) ? transposeAt(beat) : 0;
-  for (const n of p.notes) {
-    if (n.start !== step) continue;
-    const m = t.sound.kind === 'mono' ? cutBy(p.notes, n) : null;
-    tone(n.deg + shift, (m ? m.start - n.start : n.len) * sec, t);
-  }
-}
+// Sequenced playback (including transpose/meta-track evaluation, mono
+// cutting and swing) lives in the C++ SoapEngine; triggerStep is gone.
