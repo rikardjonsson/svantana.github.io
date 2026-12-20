@@ -141,6 +141,7 @@ Processor::Processor()
     registerType("delay", make<Delay>(), "Reads a delayed full-rate signal, optionally writing an incoming signal to the delay line.");
     registerType("sample-delay", make<SampleDelay>(), "Delays a full-rate signal by a whole number of samples, crossfading between lags over the optional fade time.");
     registerType("allpass", make<Allpass>(), "Applies a filtered, modulated allpass delay to a full-rate signal.");
+    registerType("combfilter", make<CombFilter>(), "Applies a filtered, modulated feedback comb filter to a full-rate signal.");
     registerType("delayWrite", make<DelayWrite>(), "Writes a full-rate signal to a delay line opened by delay.");
     registerType("iadd", make<InplaceBinaryOp<Add>>(), "Adds a value into a writable buffer in place.");
     registerType("isub", make<InplaceBinaryOp<Sub>>(), "Subtracts a value from a writable buffer in place.");

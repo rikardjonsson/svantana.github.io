@@ -5,6 +5,10 @@
 
 using namespace AudioVM;
 
+static inline float lerp(float a, float b, float p) {
+    return a + (b-a)*p;
+}
+
 class FilterDelay { // canonical use: read > process > write
 public:
     static const int MaxBlockSize = 64;
@@ -12,10 +16,15 @@ public:
     void reset();
     int getLength() { return (int)mBuf.size() - Pad; }
     
+    static const int PosBits = 16;
+    using PosType = long long;
+    static constexpr PosType PosOne = PosType(1) << PosBits;
+    
     struct Reader {
         Reader() { reset(); }
-        void reset() { pos=-1; speed=1; s1 = b0 = b1 = 0; ai = 1; }
-        float pos, speed, s1, ai, b0, b1;
+        void reset() { pos=-PosOne; speed=PosOne; s1 = b0 = b1 = 0; ai = 1; }
+        PosType pos, speed;
+        float s1, ai, b0, b1;
     } mReader; // default reader
     
     float getLag(Reader &R);
@@ -34,12 +43,70 @@ public:
     void delayBlock(const float *inBuf, float *outBuf, int N, float lag, FilterDesign filter = FilterDesign());
     void delayBlockIP(float *ioBuf, int N, float lag, FilterDesign filter = FilterDesign());
     void allpassBlock(const float *inBuf, float *outBuf, int N, float lag, FilterDesign filter = FilterDesign(), float apCoef = -.618f);
+    void combBlock(const float *inBuf, float *outBuf, int N, float lag, FilterDesign filter = FilterDesign(), float feedback = .5f);
     void diffuseBlock(float *io0, float *io1, int N, float lag, FilterDesign filter = FilterDesign(), float mix = 1);
     void diffuseBlock(float **ioBufs, int N, float lag, FilterDesign filter = FilterDesign(), float mix = 1) {
         diffuseBlock(ioBufs[0], ioBufs[1], N, lag, filter, mix);
     }
 
 private:
+    static PosType samplesToPos(float samples) {
+        return (PosType)floorf(samples * (float)PosOne + .5f);
+    }
+    inline float readSample(Reader &R, const Reader &S, int bufSize) const {
+        const PosType kSubSize = PosType(bufSize) << PosBits;
+        constexpr PosType kTabMask = (1<<InterpTab::Bits)-1;
+        float read = InterpTab::lookup(&mBuf[R.pos>>PosBits], (R.pos>>(PosBits-InterpTab::Bits)) & kTabMask);
+        R.s1 += R.ai * (read - R.s1);
+        float output = R.b0 * read + R.b1 * R.s1;
+        R.pos += R.speed;
+        R.pos -= kSubSize * (R.pos>=kSubSize);
+        R.speed += S.speed;
+        R.ai += S.ai;
+        R.b0 += S.b0;
+        R.b1 += S.b1;
+        return output;
+    }
+    __attribute__((always_inline)) Reader getReader(Reader &R, FilterDesign filter, float lagTarget, int numSamples, bool didPreWrite, int guardSamples = -1) {
+        int bufSize = getLength();
+        if (guardSamples < 0) guardSamples = numSamples;
+        if (lagTarget > bufSize-guardSamples) {
+            DEBUGCHECK(0);
+            lagTarget = bufSize-guardSamples;
+        }
+        float currLag = getLag(R) - didPreWrite * numSamples;
+        if (currLag >= mNumWritten-2) {
+            setLag(R, lagTarget);
+        }
+        if (R.pos<0) {
+            R.pos = samplesToPos(mWritePos - lagTarget + bufSize * (lagTarget > mWritePos));
+        }
+        float deltaLag = lagTarget - currLag; // dLag = N*(1-s0) + N*N/2*d = N*(1-s0-d*N/2) --> d = -dLag*2/N-s0+2
+        float endSpeed = std::clamp(1 - 1e-3f * deltaLag, .5f, 2.f); //-deltaLag*2/numSamples - R->speed+2; //
+        float speedStep = (endSpeed - (float)R.speed / (float)PosOne) / (1.5f * numSamples);
+        speedStep /= (1 + 1e3f * fabsf(speedStep));
+        
+        const float fIn = 2 * filter.frequency;
+        const float fMix = std::min(1.f, 10 * fabsf(filter.ampHi - filter.ampLo) / (filter.ampHi + filter.ampLo));
+        const float f = std::clamp(1.f + fMix * (fIn - 1), 1e-5f, 1.f);
+        const float pMax = -0.602f;
+        Reader T, S;
+        T.ai = f*(2-f) * (1-pMax);
+        T.b0 = lerp(filter.ampHi, std::max(0.f, filter.ampHi-filter.ampLo) - (1+pMax), f*f);
+        T.b1 = filter.ampLo - T.b0;
+        assert(fabsf(1-T.ai)<1);
+        
+        float step = 1.f/numSamples;
+        S.ai = step * (T.ai - R.ai);
+        S.b0 = step * (T.b0 - R.b0);
+        S.b1 = step * (T.b1 - R.b1);
+        S.speed = samplesToPos(speedStep);
+
+        const PosType lenPos = PosType(bufSize) << PosBits;
+        R.pos -= lenPos * (R.pos >= lenPos);
+        
+        return S;
+    }
     static const int Pad = 4, TabLag = 1;
     std::vector<float> mBuf;
     int mWritePos = 0, mNumWritten = 0;
@@ -72,69 +139,25 @@ static inline float fastNegExp(float x) {
 float FilterDelay::getLag(Reader &R) {
     // Both heads live in [0, getLength()); wrapping by the padded buffer size
     // would report the lag Pad samples too long once per ring revolution.
-    return mWritePos - R.pos + getLength() * (mWritePos < R.pos) - TabLag;
+    const PosType lenPos = PosType(getLength()) << PosBits;
+    const PosType writePos = PosType(mWritePos) << PosBits;
+    return (float)(writePos - R.pos + lenPos * (writePos < R.pos)) / (float)PosOne - TabLag;
 }
 void FilterDelay::setLag(Reader &R, float lag) {
-    R.pos = mWritePos - (lag+TabLag) + getLength() * (mWritePos < (lag+TabLag));
-}
-static inline float lerp(float a, float b, float p) {
-    return a + (b-a)*p;
+    const float target = lag + TabLag;
+    R.pos = samplesToPos(mWritePos - target + getLength() * (mWritePos < target));
 }
 
 void FilterDelay::read(float *outBuf, int numSamples, float lagTarget, FilterDesign filter, Reader *reader, bool preWrite) {
+    Reader &stateR = (reader) ? *reader : mReader;
+    Reader R = stateR;
+    Reader stepR = getReader(R, filter, lagTarget, numSamples, preWrite);
+    DEBUGCHECK(R.pos >= 0, "ModDelay reading before buffer!");
     int bufSize = getLength();
-    if (lagTarget >= bufSize-numSamples) {
-        DEBUGCHECK(0);
-        memset(outBuf, 0, numSamples * sizeof(float));
-        return;
-    }
-    Reader &R = (reader) ? *reader : mReader;
-    
-    float currLag = getLag(R) - preWrite * numSamples;
-    if (currLag >= mNumWritten-2) {
-        setLag(R, lagTarget);
-    }
-    if (R.pos<0) {
-        R.pos = mWritePos - lagTarget + bufSize * (lagTarget > mWritePos);
-    }
-    float deltaLag = lagTarget - currLag; // dLag = N*(1-s0) + N*N/2*d = N*(1-s0-d*N/2) --> d = -dLag*2/N-s0+2
-    float endSpeed = std::clamp(1 - 1e-3f * deltaLag, .5f, 2.f); //-deltaLag*2/numSamples - R->speed+2; //
-    float speedStep = (endSpeed-R.speed) / (1.5f * numSamples);
-    speedStep /= (1 + 1e3f * fabsf(speedStep));
-    
-    float s1 = R.s1, ai = R.ai, b0 = R.b0, b1 = R.b1, step = 1.f/numSamples;
-    const float fIn = 2 * filter.frequency;
-    const float fMix = std::min(1.f, 10 * fabsf(filter.ampHi - filter.ampLo) / (filter.ampHi + filter.ampLo));
-    const float f = std::clamp(1.f + fMix * (fIn - 1), 1e-5f, 1.f);
-    const float pMax = -0.602f;
-    Reader T;
-    T.ai = f*(2-f) * (1-pMax);
-    T.b0 = lerp(filter.ampHi, std::max(0.f, filter.ampHi-filter.ampLo) - (1+pMax), f*f);
-    T.b1 = filter.ampLo - T.b0;
-    assert(fabsf(1-T.ai)<1);
-    
-    const float stepAi = step * (T.ai - ai), stepB0 = step * (T.b0 - b0), stepB1 = step * (T.b1 - b1);
-    
-    R.pos -= bufSize * floorf(R.pos / bufSize);
-    DEBUGCHECK(R.pos >= 0.f, "ModDelay reading before buffer!");
-    typedef long long SubType;
-    const SubType kNumSubBits = 16, nSub = ((SubType)1)<<kNumSubBits, kSubSize = bufSize*nSub, kTabMask = (1<<InterpTab::Bits)-1;
-    SubType subPos  = (SubType)(R.pos   * nSub + .5f);
-    SubType subStep = (SubType)(R.speed * nSub + .5f); //, subStepStep = (int)floorf(speedStep * nSub + .5f);
     for (int i=0; i<numSamples; i++) {
-        subPos -= kSubSize * (subPos>=kSubSize);
-        float read = InterpTab::lookup(&mBuf[subPos>>kNumSubBits], (subPos>>(kNumSubBits-InterpTab::Bits)) & kTabMask);
-        
-        s1 += ai * (read - s1);
-        outBuf[i] = b0 * read + b1 * s1;
-        subPos  += subStep;
-        ai += stepAi;
-        b0 += stepB0;
-        b1 += stepB1;
+        outBuf[i] = readSample(R, stepR, bufSize);
     }
-    R.pos = ((float)subPos) / nSub;
-    R.speed += numSamples * speedStep;
-    R.s1 = s1; R.ai = ai; R.b0 = b0; R.b1 = b1;
+    stateR = R; // work on copy to enable optimizations
 }
 static inline void copy(const float *src, float *dst, size_t N) {
 #if 0
@@ -216,6 +239,39 @@ void FilterDelay::allpassBlock(const float *inBuf, float *outBuf, int N, float t
     mNumWritten = std::min(mNumWritten + N, L);
     mReader = R;
     mAllpassCoef = apCoef;
+}
+void FilterDelay::combBlock(const float *inBuf, float *outBuf, int N, float trgLag, FilterDesign filter, float feedback) {
+    const int L = getLength();
+    if (L == 0 || trgLag < 4 || trgLag > L - 2) {
+        DEBUGCHECK(0, "FilterDelay::combBlock lag out of range!\n");
+        return;
+    }
+    if (N <= 0) return;
+    mWritePos *= (mWritePos < L);
+
+    Reader R = mReader;
+    Reader stepR = getReader(R, filter, trgLag, N, false, 2);
+    int w = mWritePos;
+    for (int n = 0; n < N;) {
+        int chunk = std::min(N - n, L - w);
+        int mirror = std::min(chunk, std::max(0, Pad - w));
+        for (int i = 0; i < mirror; i++, n++, w++) {
+            float y = inBuf[n] + feedback * readSample(R, stepR, L);
+            outBuf[n] = y;
+            mBuf[w] = y;
+            mBuf[L + w] = y;
+        }
+        float *dst = mBuf.data() + w;
+        for (int i = mirror; i < chunk; i++, n++, w++) {
+            float y = inBuf[n] + feedback * readSample(R, stepR, L);
+            outBuf[n] = y;
+            *dst++ = y;
+        }
+        if (w == L) w = 0;
+    }
+    mWritePos = w;
+    mNumWritten = std::min(mNumWritten + N, L);
+    mReader = R;
 }
 void FilterDelay::diffuseBlock(float *io0, float *io1, int N, float trgLag, FilterDesign filter, float mixTrg) {
     const int L = getLength();
@@ -468,6 +524,68 @@ public:
         FilterDelay::FilterDesign filter(gainLo, gainHi, ins[SplitFreq].valueOrDefault(1e6f) / mSamplerate);
 
         mState->allpassBlock(ins[Input].data(), outs[Output].data(), N, lagSamples, filter, ins[Feedback].valueOrDefault(-.618f));
+    }
+    void reset() override { mState->reset(); }
+
+private:
+    std::shared_ptr<FilterDelay> mState;
+    int mMaxSamples = 0;
+};
+
+// CombFilter feeds the filtered, modulated delay output back into the line
+// with a configurable coefficient, producing a resonant comb response.
+class CombFilter : public Operator {
+public:
+    enum In { Input, TimeSeconds, SplitFreq, GainLo, GainHi, DampLo, DampHi, Feedback, MaxSeconds, NumInputs };
+    enum Out { Output, NumOutputs };
+
+    CombFilter() : mState(std::make_shared<FilterDelay>()) {}
+
+    int getNumPorts(Port::Dir dir) override {
+        return dir == Port::In ? NumInputs : NumOutputs;
+    }
+    std::string getPortName(Port::Dir dir, int index) override {
+        static const cStr inputs[] = {"input", "time", "cutoff", "gain", "gain hi", "damp", "damp hi", "feedback", "max"};
+        static const cStr outputs[] = {"output"};
+        return dir == Port::In ? inputs[index] : outputs[index];
+    }
+    Port::Rate getPortRate(Port::Dir dir, int index) override {
+        if (dir == Port::Out) return Port::Full;
+        return index == Input ? Port::Full : Port::Block;
+    }
+
+    void init(const std::vector<Buffer>& inputs) override {
+        if (inputs.size() <= MaxSeconds || inputs[MaxSeconds].ptr == nullptr) {
+            throw std::runtime_error("combfilter requires a max input");
+        }
+        const float maxSeconds = inputs[MaxSeconds].valueOrDefault(0.1f);
+        mMaxSamples = std::max(1, static_cast<int>(std::ceil(maxSeconds * mSamplerate)));
+        if (mMaxSamples < 5) {
+            throw std::runtime_error("combfilter max must be at least five samples");
+        }
+        // Match Delay's safety margin so the configured maximum lag remains
+        // addressable while streaming the comb loop.
+        mState->setup(mMaxSamples + 2*mBlockSize, false);
+        mState->reset();
+    }
+
+    void process(Buffer* ins, Buffer* outs, int N) override {
+        if (mState->getLength() == 0) {
+            throw std::runtime_error("combfilter was not configured");
+        }
+        const float lagT = ins[TimeSeconds].value();
+        const float lagSamples = std::clamp(lagT * mSamplerate, 4.f, mMaxSamples - 1.f);
+
+        float gainLo = ins[GainLo].valueOrDefault(1.f) * Delay::fastNegExp(lagT * ins[DampLo].valueOrDefault(0.f));
+        float gainHi = 0.f;
+        if (ins[GainHi].hasData() || ins[DampHi].hasData()) {
+            gainHi = ins[GainHi].valueOrDefault(1.f);
+            gainHi *= Delay::fastNegExp(lagT * ins[DampHi].valueOrDefault(0.f));
+        }
+        FilterDelay::FilterDesign filter(gainLo, gainHi, ins[SplitFreq].valueOrDefault(1e6f) / mSamplerate);
+
+        mState->combBlock(ins[Input].data(), outs[Output].data(), N, lagSamples, filter,
+                          ins[Feedback].valueOrDefault(.5f));
     }
     void reset() override { mState->reset(); }
 
