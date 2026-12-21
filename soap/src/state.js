@@ -20,6 +20,7 @@ export const state = {
   gainPct: 100,
   harmony: 0,
   hue: defaultHue,
+  previewColors: palette(HARMONIES[0], defaultHue, 0.52, 1.1),
   colors: palette(HARMONIES[0], defaultHue),
   propSel: 0,
   patProp: -1, // focused pattern property: -1 none, 0 steps, 1 rate
@@ -32,6 +33,7 @@ export const state = {
 };
 
 function applyTheme() {
+  state.previewColors = palette(HARMONIES[state.harmony], state.hue, 0.52, 1.1);
   state.colors = palette(HARMONIES[state.harmony], state.hue);
   for (const t of state.tracks) {
     if (!t.master) t.color = state.colors[t.colorIndex];

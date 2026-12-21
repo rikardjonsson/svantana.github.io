@@ -1,4 +1,4 @@
-import { CIRCLE, CIRCLE_RATIO, COMPACT, GRID_SIZE, LABEL_COLOR, LABEL_SIZE, FONT, BUFFER_ALPHA, PLAYHEAD, PLAYHEAD_ERASE, PLAYHEAD_RECORD, EDITHEAD, KEY_HIGHLIGHT, INK, ROW_LINE_WIDTH, METER_W, METER_H, INACTIVE_ALPHA, RATES } from '../config.js';
+import { CIRCLE, CIRCLE_RATIO, COMPACT, GRID_SIZE, LABEL_COLOR, LABEL_SIZE, FONT, BUFFER_ALPHA, PLAYHEAD, PLAYHEAD_ERASE, PLAYHEAD_RECORD, EDITHEAD, KEY_HIGHLIGHT, ROW_LINE_WIDTH, METER_W, METER_H, INACTIVE_ALPHA, RATES } from '../config.js';
 import { state } from '../state.js';
 import { home } from '../keyboard.js';
 import { ctx, view } from './canvas.js';
@@ -7,7 +7,7 @@ import { capsule, dot, drawNotes } from './glyphs.js';
 import { drawMeter, drawMaster, drawPicker, drawLabels, drawPatternProps, drawSliderPill } from './panels.js';
 import { drawGenie } from './genie.js';
 import { meter, patchControls } from '../engine.js';
-import { patternOf, rowOf } from '../pattern.js';
+import { localPos, patternOf, rowOf } from '../pattern.js';
 
 // Control overlay (shown while C is held): each control is a rounded
 // rectangle exactly covering a 1-wide, 4-high column of grid circles,
@@ -133,18 +133,45 @@ export function drawMain(t, x0, w, oy, cell, r, erasing) {
   ctx.textBaseline = 'bottom';
   if (!state.genie) ctx.fillText(t.sound.name, x0 + w / 2, innerHeight - 8);
 }
+
+const lastActive = new WeakMap();
+
 export function drawCompact(t, x0, oy, cell) {
-  const p = patternOf(t), steps = p.steps, px = x0 + (COMPACT - 16) / 2;
-  const cl = c => Math.max(0, Math.min(15, c));
-  for (const [list, a] of [[t.buffer, BUFFER_ALPHA], [t.notes, 1]]) {
-    ctx.globalAlpha = a;
-    ctx.fillStyle = INK;
+  const { steps, rate } = patternOf(t), pos = localPos(t), now = performance.now();
+  const head = oy + pos * cell;
+  const color = state.previewColors[t.colorIndex];
+  for (const [list, alpha] of [[t.buffer, BUFFER_ALPHA], [t.notes, 1]]) {
     for (const n of list) {
-      if (n.start >= steps) continue;
-      ctx.fillRect(px + cl(colOf(t, n.deg)), oy + n.start * cell, 2, Math.min(n.len, steps - n.start) * cell);
+      const end = Math.min(steps, n.start + n.len);
+      if (end <= n.start) continue;
+      const active = state.playing && pos >= n.start && pos < end;
+      if (active) lastActive.set(n, now);
+      const fade = Math.max(0, 1 - (now - (lastActive.get(n) ?? -Infinity)) / 180);
+      const elapsed = (pos - n.start) * 60000 / (state.bpm * rate);
+      const pulse = active ? Math.exp(-elapsed / 85) : 0;
+      const col = Math.max(0, Math.min(15, colOf(t, n.deg)));
+      const cx = x0 + COMPACT / 2 + col - 7.5;
+      const short = end - n.start <= 1;
+      const h = (end - n.start) * cell;
+      const gap = short ? h / 4 : Math.min(1.5, h * 0.1);
+      const width = 3 + pulse * 1.25;
+      const top = oy + n.start * cell + gap;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = alpha * 0.46;
+      ctx.beginPath();
+      ctx.roundRect(cx - width / 2, top, width, h - 2 * gap, width / 2);
+      ctx.fill();
+      if (!fade) continue;
+      ctx.save();
+      ctx.clip();
+      ctx.globalAlpha = alpha * fade;
+      const fill = active && !short ? Math.max(width, head - top) : h;
+      ctx.fillRect(cx - width / 2, top, width, fill);
+      ctx.restore();
     }
   }
   ctx.globalAlpha = 1;
+  const px = x0 + (COMPACT - 16) / 2;
   ctx.fillStyle = state.recording ? PLAYHEAD_RECORD : PLAYHEAD;
   ctx.fillRect(px, oy + rowOf(t) * cell, 16, cell);
 }
