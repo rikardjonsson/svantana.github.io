@@ -1,4 +1,4 @@
-import { CIRCLE, CIRCLE_RATIO, COMPACT, GRID_SIZE, LABEL_COLOR, LABEL_SIZE, FONT, BUFFER_ALPHA, PLAYHEAD, PLAYHEAD_ERASE, PLAYHEAD_RECORD, EDITHEAD, KEY_HIGHLIGHT, RED, ROW_LINE_WIDTH, METER_W, METER_H, INACTIVE_ALPHA, RATES } from '../config.js';
+import { CIRCLE, CIRCLE_RATIO, COMPACT, GRID_SIZE, LABEL_COLOR, LABEL_SIZE, FONT, BUFFER_ALPHA, PLAYHEAD, PLAYHEAD_ERASE, PLAYHEAD_RECORD, EDITHEAD, KEY_HIGHLIGHT, INK, ROW_LINE_WIDTH, METER_W, METER_H, INACTIVE_ALPHA, RATES } from '../config.js';
 import { state } from '../state.js';
 import { home } from '../keyboard.js';
 import { ctx, view } from './canvas.js';
@@ -15,7 +15,7 @@ import { patternOf, rowOf } from '../pattern.js';
 // on every other column, the group roughly centered both ways. The value
 // fill rises from the bottom and exactly fills the rectangle at maximum.
 // The control name runs vertically inside, drawn in CIRCLE over the fill
-// and RED over the background.
+// and INK over the background.
 function drawControlOverlay(t, ox, oy, cell, steps, off, nc) {
   if (!t.sound || !t.sound.patch) return;
   const controls = patchControls(t.sound.patch);
@@ -136,7 +136,7 @@ export function drawCompact(t, x0, oy, cell) {
   const cl = c => Math.max(0, Math.min(15, c));
   for (const [list, a] of [[t.buffer, BUFFER_ALPHA], [t.notes, 1]]) {
     ctx.globalAlpha = a;
-    ctx.fillStyle = RED;
+    ctx.fillStyle = INK;
     for (const n of list) {
       if (n.start >= steps) continue;
       ctx.fillRect(px + cl(colOf(t, n.deg)), oy + n.start * cell, 2, Math.min(n.len, steps - n.start) * cell);

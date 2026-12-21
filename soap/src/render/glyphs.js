@@ -1,4 +1,4 @@
-import { RED, CONNECTOR_WIDTH, FILLET_RADIUS, OUTER_RADIUS } from '../config.js';
+import { INK, CONNECTOR_WIDTH, FILLET_RADIUS, OUTER_RADIUS } from '../config.js';
 import { ctx } from './canvas.js';
 import { colOf } from './geometry.js';
 import { cutBy } from '../pattern.js';
@@ -7,7 +7,7 @@ export function capsule(n, alpha, t, ox, oy, cell, r) {
   const x = ox + (colOf(t, n.deg) + 0.5) * cell;
   const y1 = oy + (n.start + 0.5) * cell, y2 = oy + (n.start + n.len - 0.5) * cell;
   ctx.globalAlpha = alpha;
-  ctx.fillStyle = RED;
+  ctx.fillStyle = INK;
   ctx.beginPath();
   ctx.arc(x, y1, r, Math.PI, 0);
   ctx.arc(x, y2, r, 0, Math.PI);
@@ -34,8 +34,8 @@ export function drawNotes(list, alpha, t, ox, oy, cell, r, steps = 16) {
     const y = oy + m.start * cell;
     const x1 = ox + (colOf(t, n.deg) + 0.5) * cell, x2 = ox + (colOf(t, m.deg) + 0.5) * cell;
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = RED;
-    ctx.strokeStyle = RED;
+    ctx.fillStyle = INK;
+    ctx.strokeStyle = INK;
     ctx.lineWidth = 1;
     const paint = () => { ctx.fill(); ctx.stroke(); }; // the hairline stroke closes seams between the pieces
     ctx.beginPath();
