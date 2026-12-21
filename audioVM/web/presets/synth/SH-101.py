@@ -26,7 +26,7 @@ pNoise = vm.control("SOURCE MIXER.NOISE", 0)
 
 # VCF
 pCutoff = vm.control("VCF.CUTOFF", 0.5)
-pReso = vm.control("VCF.RESONANCE", 0.2)
+pReso = vm.control("VCF.RESONANCE", 0.2, range=[0,1.25])
 pEnvAmt = vm.control("VCF.ENV MOD", 0.4, range=[-1, 1])
 pKey = vm.control("VCF.KEY FOLLOW", 0.3)
 
