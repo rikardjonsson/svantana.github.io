@@ -78,10 +78,10 @@ public:
     }
     struct State {
         float s[Order]{};
-        float satOut = 0, satEnv = 0;
+        float satOut = 0, satEnv = 0, prevX = 0;
         void reset() {
             for (int o = 0; o < Order; o++) s[o] = 0.f;
-            satOut = satEnv = 0;
+            satOut = satEnv = prevX = 0;
         }
     } mStates[MaxNumChannels];
     struct Coefs { float lpCoef=0, lpCoef2=0, fbCoef=0; } mCoefs;
@@ -115,11 +115,12 @@ public:
         S.s[2] = p2 + c3  * input;
         S.s[3] = p3 + dc3 * input;
 #endif
-        float satIn = S.s[3];
+        float satIn = .5f * (S.s[3] + S.prevX);
+        S.prevX = S.s[3];
         S.satEnv += .2f * (fabsf(satIn) - S.satEnv);
         S.satOut = satIn * satGain(S.satEnv);
 
-        return S.s[3];
+        return satIn;
     }
     static Coefs getCoefs(float f, float resonance) {
         return design(f, resonance);
