@@ -241,7 +241,10 @@ function onKeydown(e) {
     if (state.mode === 2 && t.master) {
       // master track: ← → change the selected property
       const p = PROPS[state.propSel];
-      p.set(Math.max(p.min, Math.min(p.max, p.get() + (e.code === 'ArrowRight' ? p.step : -p.step))));
+      const step = e.shiftKey && p.shiftStep ? p.shiftStep : p.step;
+      const value = p.get() + (e.code === 'ArrowRight' ? step : -step);
+      const range = p.max - p.min + 1;
+      p.set(p.wrap ? p.min + (value - p.min + range) % range : Math.max(p.min, Math.min(p.max, value)));
       return;
     }
     if (e.repeat) return;

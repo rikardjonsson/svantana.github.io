@@ -1,4 +1,4 @@
-import { CIRCLE, LABEL_COLOR, LABEL_SIZE, RED, FONT, GENIE_STEPS } from '../config.js';
+import { CIRCLE, LABEL_COLOR, LABEL_SIZE, INK, FONT, GENIE_STEPS } from '../config.js';
 import { state } from '../state.js';
 import { ctx } from './canvas.js';
 
@@ -50,7 +50,7 @@ export function drawGenie(t) {
   ctx.globalAlpha = 1;
 
   const dotR = Math.max(3.5, step * 0.32);
-  ctx.fillStyle = RED;
+  ctx.fillStyle = INK;
   ctx.beginPath();
   ctx.arc(px, py, dotR, 0, Math.PI * 2);
   ctx.fill();

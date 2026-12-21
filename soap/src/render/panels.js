@@ -1,4 +1,4 @@
-import { CIRCLE, CIRCLE_RATIO, LABEL_COLOR, LABEL_SIZE, FONT, INACTIVE_ALPHA, KINDS, PRESETS, METER_W, METER_H, RED, rateLabel } from '../config.js';
+import { CIRCLE, CIRCLE_RATIO, LABEL_COLOR, LABEL_SIZE, FONT, INACTIVE_ALPHA, KINDS, PRESETS, METER_W, METER_H, INK, rateLabel } from '../config.js';
 import { state, PROPS } from '../state.js';
 import { home } from '../keyboard.js';
 import { ctx } from './canvas.js';
@@ -11,14 +11,14 @@ export function drawMeter(x, y, lv) {
   ctx.fill();
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = RED;
+  ctx.fillStyle = INK;
   ctx.fillRect(x, y + METER_H * (1 - lv), METER_W, METER_H * lv);
   ctx.restore();
 }
 // One vertical slider pill: exactly covers its rectangle (1 grid column
 // wide, 4 rows high when aligned to the grid), the value fill rises from
 // the bottom and exactly fills it at maximum. If a name is given it runs
-// vertically inside, CIRCLE over the fill and RED over the background;
+// vertically inside, CIRCLE over the fill and INK over the background;
 // property sliders pass no name (their value is labeled elsewhere).
 // Selected gets a red outline.
 export function drawSliderPill(x, top, rectW, rectH, name, norm, selected, cell) {
@@ -37,14 +37,14 @@ export function drawSliderPill(x, top, rectW, rectH, name, norm, selected, cell)
     ctx.beginPath();
     ctx.roundRect(x, top, rectW, rectH, radius);
     ctx.clip();
-    ctx.fillStyle = RED;
+    ctx.fillStyle = INK;
     ctx.globalAlpha = 0.85;
     ctx.fillRect(x, fillTop, rectW, top + rectH - fillTop);
     ctx.restore();
   }
   ctx.beginPath();
   ctx.roundRect(x, top, rectW, rectH, radius);
-  ctx.strokeStyle = selected ? RED : CIRCLE;
+  ctx.strokeStyle = selected ? INK : CIRCLE;
   ctx.lineWidth = selected ? 4 : 3;
   ctx.stroke();
   const pass = (y0, y1, style) => {
@@ -64,7 +64,7 @@ export function drawSliderPill(x, top, rectW, rectH, name, norm, selected, cell)
   };
   if (name) {
     pass(fillTop, top + rectH, CIRCLE);
-    pass(top, fillTop, RED);
+    pass(top, fillTop, INK);
   }
   ctx.restore();
 }
@@ -72,8 +72,15 @@ export function drawSliderPill(x, top, rectW, rectH, name, norm, selected, cell)
 export function drawMaster(x0, w, oy, cell, r) {
   const cx = x0 + w / 2, fs = cell * LABEL_SIZE, lh = fs * 2.2, bw = Math.min(w * 0.4, fs * 8);
   ctx.textBaseline = 'middle';
+  const gap = lh * 0.5;
+  let y = innerHeight / 2 - ((PROPS.length - 1) * lh + gap) / 2;
   PROPS.forEach((p, i) => {
-    const y = innerHeight / 2 + (i - (PROPS.length - 1) / 2) * lh, sel = i === state.propSel;
+    if (p.name === 'harmony') {
+      ctx.fillStyle = INK + '33';
+      ctx.fillRect(cx - bw, Math.round(y - (lh - gap) / 2), 2 * bw, 1);
+      y += gap;
+    }
+    const sel = i === state.propSel;
     if (sel) {
       ctx.fillStyle = CIRCLE;
       ctx.beginPath();
@@ -85,8 +92,18 @@ export function drawMaster(x0, w, oy, cell, r) {
     ctx.textAlign = 'left';
     ctx.fillText(p.name, cx - bw, y);
     ctx.textAlign = 'right';
-    ctx.fillText(p.get() + (p.unit || ''), cx + bw, y);
+    ctx.fillText(p.format ? p.format(p.get()) : p.get() + (p.unit || ''), cx + bw, y);
+    y += lh;
   });
+  const spacing = fs * 1.25;
+  state.colors.forEach((color, i) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(cx + (i - (state.colors.length - 1) / 2) * spacing,
+      y, fs * 0.46, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.fillStyle = LABEL_COLOR;
   if (state.ctrlOverlay) {
     const p = PROPS[state.propSel];
     const norm = Math.max(0, Math.min(1, (p.get() - p.min) / ((p.max - p.min) || 1)));
