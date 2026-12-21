@@ -15,7 +15,7 @@ pDrive = vm.control("drive", 0.1, range=[0.1, 10])
 envA = vm.op("envADSR", {"gate":midi.gate, "a": 0.01, "d": 4, "s":0.1, "r": 0.05})
 
 with vm.when(envA > 1e-3):
-  envF = vm.op("envExp", {"reset":midi.gate, "decay": pEnvT})
+  envF = vm.op("envExp", {"reset": midi.onset, "decay": pEnvT})
   prevGate = vm.value(0) # use previous gate to determine glide
   notOnset = midi.gate <= prevGate
   prevGate.write(midi.gate)

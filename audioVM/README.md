@@ -111,7 +111,7 @@ priority of zero or less retires the voice after the current block:
 
 ```python
 with vm.poly(count=3, timeOut=None) as voice:
-    env = vm.op("envExp", {"reset": midi.gate, "decay": 0.2})
+    env = vm.op("envExp", {"reset": midi.onset, "decay": 0.2})
     voice.set_priority(env - 1e-5)
 ```
 
