@@ -98,28 +98,50 @@ export function drawMaster(x0, w, oy, cell, r) {
   ctx.textBaseline = 'bottom';
   ctx.fillText('master', cx, innerHeight - 8);
 }
-export function drawPatternProps(p, right, oy, cell, r) {
-  const R = r * 2, x0 = right + R;
-  const valFs = cell * LABEL_SIZE, nameFs = cell * LABEL_SIZE;
-  const rows = [['steps', String(p.steps)], ['rate', rateLabel(p.rate)]];
+export function drawPatternProps(p, row, right, oy, cell, r) {
+  // Match the top and bottom edges of the first two grid rows.
+  const R = cell / 2 + r, cy = oy + cell, orbit = R * 0.81;
+  const tau = 2 * Math.PI;
+  ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  rows.forEach(([name, val], i) => {
-    const cx = x0 + i * 2 * R, cy = oy + R, focused = state.patProp === i;
-    ctx.globalAlpha = focused ? 1 : 0.5;
-    ctx.fillStyle = CIRCLE;
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.font = cell * LABEL_SIZE + 'px ' + FONT;
+  for (let i = 0; i < 2; i++) {
+    const cx = right + cell * (1.32 + i * 2.2);
+    const focused = state.patProp === i;
+    const alpha = focused ? 1 : state.patProp < 0 ? 0.84 : 0.45;
+    ctx.globalAlpha = alpha;
+    dot(cx, cy, R, CIRCLE);
     ctx.fillStyle = LABEL_COLOR;
-    ctx.font = valFs + 'px ' + FONT;
-    ctx.fillText(val, cx, cy);
-    if (state.meta || state.patProp >= 0) {
-      ctx.font = nameFs + 'px ' + FONT;
-      ctx.fillText(name, cx, oy - cell * 0.5);
+    ctx.fillText(i ? 'rate' : 'steps', cx, oy - cell * 0.5);
+    ctx.fillText(i ? rateLabel(p.rate) : String(p.steps), cx, cy);
+    ctx.strokeStyle = LABEL_COLOR;
+    ctx.lineWidth = R * 0.045;
+    if (focused) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, tau);
+      ctx.stroke();
     }
-    ctx.globalAlpha = 1;
-  });
+    if (i === 0) {
+      for (let k = 0; k < 16; k++) {
+        const angle = tau * k / 16;
+        const x = cx + orbit * Math.sin(angle), y = cy - orbit * Math.cos(angle);
+        ctx.globalAlpha = k < p.steps ? alpha : alpha * 0.16;
+        dot(x, y, R * (k === row ? 0.105 : 0.059), LABEL_COLOR);
+        if (k === row) dot(x, y, R * 0.058, '#fff');
+      }
+    } else {
+      ctx.globalAlpha = alpha * 0.35;
+      ctx.beginPath();
+      ctx.arc(cx, cy, orbit, 0, tau);
+      ctx.stroke();
+      // One revolution per 16 steps, continuous across odd-length loops.
+      const angle = tau * state.beat * p.rate / 16;
+      ctx.globalAlpha = alpha;
+      dot(cx + orbit * Math.sin(angle), cy - orbit * Math.cos(angle), R * 0.08, LABEL_COLOR);
+    }
+  }
+  ctx.restore();
 }
 export function drawPicker(t, x0, w, cell) {
   const H = innerHeight, fs = cell * LABEL_SIZE, lh = fs * 2, colW = Math.min(w / KINDS.length, fs * 9);
