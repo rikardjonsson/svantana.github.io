@@ -1,6 +1,7 @@
 import { CIRCLE, CIRCLE_RATIO, COMPACT, GRID_SIZE, LABEL_COLOR, LABEL_SIZE, FONT, BUFFER_ALPHA, PLAYHEAD, PLAYHEAD_ERASE, PLAYHEAD_RECORD, EDITHEAD, KEY_HIGHLIGHT, INK, ROW_LINE_WIDTH, METER_W, METER_H, INACTIVE_ALPHA, RATES } from '../config.js';
 import { state } from '../state.js';
 import { home } from '../keyboard.js';
+import { expansion } from './transition.js';
 import { ctx, view } from './canvas.js';
 import { colOf } from './geometry.js';
 import { capsule, dot, drawNotes } from './glyphs.js';
@@ -154,21 +155,25 @@ export function draw() {
   const cw = Math.max(COMPACT, W - COMPACT * (state.tracks.length - 1));
   const S = Math.min(cw, H) * GRID_SIZE, cell = S / 16, r = cell * CIRCLE_RATIO, oy = (H - S) / 2;
   const erasing = (state.eHeld && state.meta) || state.bs;
-  let x = 0;
+  const shares = expansion(state.tracks, state.cur, performance.now(), cw - COMPACT);
+  let x = 0, boundary = 0;
   state.tracks.forEach((t, i) => {
-    const w = i === state.cur ? cw : COMPACT;
+    boundary += COMPACT + shares[i] * (cw - COMPACT);
+    const w = Math.round(boundary) - x;
+    const progress = Math.max(0, Math.min(1, shares[i]));
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, 0, w, H);
     ctx.clip();
     ctx.fillStyle = t.color;
     ctx.fillRect(x, 0, w, H);
-    if (t.master) {
-      if (i === state.cur) drawMaster(x, w, oy, cell, r);
-    } else if (i === state.cur) {
-      if (!t.sound || t.picking) drawPicker(t, x, w, cell);
-      else drawMain(t, x, w, oy, cell, r, erasing);
-    } else if (t.sound) drawCompact(t, x, oy, cell);
+    const center = x + w / 2;
+    const left = center - cw / 2;
+    if (progress > 0) {
+      if (t.master) drawMaster(left, cw, oy, cell, r);
+      else if (!t.sound || t.picking) drawPicker(t, left, cw, cell);
+      else drawMain(t, left, cw, oy, cell, r, erasing);
+    } else if (t.sound) drawCompact(t, center - COMPACT / 2, oy, cell);
     ctx.fillStyle = LABEL_COLOR;
     ctx.font = cell * LABEL_SIZE + 'px ' + FONT;
     ctx.textAlign = 'left';
