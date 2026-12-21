@@ -1550,6 +1550,12 @@
       analysisContext.fillStyle = color;
       analysisContext.fill();
     };
+    // Reused per-column buckets for drawWaveform, grown on demand so the
+    // per-frame path allocates nothing once the canvas has reached its width.
+    let columnMin = new Float32Array(0);
+    let columnMax = new Float32Array(0);
+    let columnFirst = new Float32Array(0);
+    let columnLast = new Float32Array(0);
     const drawWaveform = (data, color, width, height) => {
       const length = data.length;
       // Show a contiguous slice of the analyser buffer. Centring a full-length
@@ -1560,16 +1566,53 @@
       // the other trace jump whenever the two signals are not phase-locked.
       const trigger = findPhaseLock(data, span, audioContext ? audioContext.sampleRate : 48000);
       const centre = trigger >= 0 ? trigger : (length - 1) / 2;
-      const start = Math.max(0, Math.min(length - span, centre - (span - 1) / 2));
+      const start = Math.max(0, Math.min(length - span, Math.round(centre - (span - 1) / 2)));
+      // Anti-alias by peak envelope: point-sampling one (interpolated) sample
+      // per pixel column discards the other samples mapping to that column, so
+      // peaks vanish and content above the per-pixel Nyquist rate folds into
+      // spurious low-frequency wiggles. Instead visit every sample in the
+      // span exactly once, bucket it by column, and draw each column's full
+      // [min, max] excursion. That is one O(span) pass plus one O(width)
+      // stroke, with no per-sample canvas calls.
+      const columns = Math.max(1, Math.ceil(width));
+      if (columnMin.length < columns) {
+        columnMin = new Float32Array(columns);
+        columnMax = new Float32Array(columns);
+        columnFirst = new Float32Array(columns);
+        columnLast = new Float32Array(columns);
+      }
+      columnMin.fill(Infinity, 0, columns);
+      columnMax.fill(-Infinity, 0, columns);
+      const step = span > 1 ? width / (span - 1) : 0;
+      for (let index = 0; index < span; index++) {
+        const column = Math.min(columns - 1, Math.floor(index * step));
+        const value = Math.max(-1, Math.min(1, data[start + index]));
+        if (value < columnMin[column]) {
+          columnMin[column] = value;
+          if (columnMax[column] === -Infinity) columnFirst[column] = value;
+        }
+        if (value > columnMax[column]) columnMax[column] = value;
+        columnLast[column] = value;
+      }
+      const middle = height / 2;
+      const amplitude = height * 0.45;
+      const yFor = value => middle - value * amplitude;
       analysisContext.beginPath();
-      for (let x = 0; x <= width; x++) {
-        const position = start + x / width * (span - 1);
-        const lower = Math.floor(position);
-        const upper = Math.min(length - 1, lower + 1);
-        const mix = position - lower;
-        const value = data[lower] * (1 - mix) + data[upper] * mix;
-        const y = height / 2 - Math.max(-1, Math.min(1, value)) * height * 0.45;
-        x ? analysisContext.lineTo(x, y) : analysisContext.moveTo(x, y);
+      let started = false;
+      for (let column = 0; column < columns; column++) {
+        if (columnMax[column] === -Infinity) continue;
+        const x = Math.min(column + 0.5, width);
+        // Enter at the column's first sample, sweep its whole excursion, and
+        // leave from its last sample, so the single path stays continuous
+        // where a column holds <=1 sample yet still covers every peak where
+        // a column holds several.
+        if (!started) {
+          analysisContext.moveTo(x, yFor(columnFirst[column]));
+          started = true;
+        }
+        analysisContext.lineTo(x, yFor(columnMin[column]));
+        analysisContext.lineTo(x, yFor(columnMax[column]));
+        analysisContext.lineTo(x, yFor(columnLast[column]));
       }
       analysisContext.strokeStyle = color;
       analysisContext.lineWidth = 1.5;
