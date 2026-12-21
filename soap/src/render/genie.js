@@ -1,4 +1,4 @@
-import { CIRCLE, LABEL_COLOR, RED, FONT, GENIE_STEPS } from '../config.js';
+import { CIRCLE, LABEL_COLOR, LABEL_SIZE, RED, FONT, GENIE_STEPS } from '../config.js';
 import { state } from '../state.js';
 import { ctx } from './canvas.js';
 
@@ -9,7 +9,7 @@ export function drawGenie(t) {
   const size = Math.min(W * 0.54, H * 0.58);
   const left = (W - size) / 2, top = (H - size) / 2;
   const step = size / GENIE_STEPS;
-  const fs = Math.max(11, Math.min(18, size * 0.034));
+  const fs = step * LABEL_SIZE;
   const px = left + ((g.qd * (GENIE_STEPS - 1) + 0.5) / GENIE_STEPS) * size;
   const py = top + (1 - (g.qc * (GENIE_STEPS - 1) + 0.5) / GENIE_STEPS) * size;
 
@@ -74,7 +74,7 @@ export function drawGenie(t) {
     ctx.fillText(s, x, y);
   };
 
-  ctx.font = 'bold ' + Math.max(13, fs * 1.35) + 'px ' + FONT;
+  ctx.font = 'bold ' + fs + 'px ' + FONT;
   label('GENIE', W / 2, top - fs * 2.8);
   ctx.font = fs + 'px ' + FONT;
   label(t.sound.name, W / 2, top - fs * 1.35);

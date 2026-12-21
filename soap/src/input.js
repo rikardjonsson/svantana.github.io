@@ -1,9 +1,32 @@
-import { MIDDLE, KINDS, PRESETS, RATES, DEFAULT_SHIFT } from './config.js';
+import { MIDDLE, KINDS, PRESETS, RATES, DEFAULT_SHIFT, CTRL_SELECT_PX, CTRL_VALUE_PX, PROP_SCROLL_PX } from './config.js';
 import { home, setKey } from './keyboard.js';
 import { state, PROPS, newTrack } from './state.js';
-import { ensureEngine, resumeEngine, engineNoteOn, engineNoteOff, enginePreviewOn, enginePreviewOff, engineAllOff, engineSetBeatPos, syncEngineState } from './engine.js';
+import { ensureEngine, resumeEngine, engineNoteOn, engineNoteOff, enginePreviewOn, enginePreviewOff, engineAllOff, engineSetBeatPos, engineSetControl, patchControls, syncEngineState } from './engine.js';
 import { eraseNow, addNote, isMono, isMetaTrack, isMelodic, endOf, patternOf, rowOf, setRow, setSteps, makePattern, isEmptyPattern, patternDefaults } from './pattern.js';
 import { openGenie, moveGenie, keepGenie, dropGenie } from './genie.js';
+
+// While C is held, lock the pointer so it cannot leave the window mid-edit
+// (relative movement keeps flowing). Best effort: lock can be refused
+// (cooldown after an exit, unsupported/headless browser) — we retry on
+// key repeats while C stays held and otherwise fall back to plain
+// client-delta tracking.
+let lastLockTry = 0;
+function lockPointer() {
+  if (document.pointerLockElement) return;
+  const now = performance.now();
+  if (now - lastLockTry < 500) return;
+  lastLockTry = now;
+  const el = document.documentElement;
+  const req = el.requestPointerLock || el.webkitRequestPointerLock;
+  if (!req) return;
+  try {
+    const p = req.call(el);
+    if (p && p.catch) p.catch(() => {});
+  } catch {}
+}
+function unlockPointer() {
+  if (document.pointerLockElement) document.exitPointerLock();
+}
 
 // The key left of 1. On Mac ISO keyboards it reports IntlBackslash, and the key left of Z reports
 // Backquote, so the character it types (never < > |) is used to tell them apart.
@@ -79,6 +102,7 @@ function onKeydown(e) {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyG'].includes(e.code)) e.preventDefault();
     return;
   }
+  if (e.code === 'KeyC' && !state.meta) { state.ctrlOverlay = true; lockPointer(); return; } // momentary: sliders + mouse control + pointer lock only while held
   if (!state.meta && MIDDLE.includes(e.code) && e.key.length === 1) setKey(e.code, e.key.toUpperCase());
   // any interaction other than playing notes (or meta + K, which keeps them) drops the captured notes
   const modifier = /^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code);
@@ -136,7 +160,7 @@ function onKeydown(e) {
       }
     }
     else if (c === 'KeyG') {
-      if (!e.repeat) openGenie();
+      if (!e.repeat) { unlockPointer(); openGenie(); }
     }
     else if (c === 'KeyE') {
       state.eHeld = true;
@@ -348,6 +372,7 @@ function onKeydown(e) {
 
 function onKeyup(e) {
   updateMeta(e);
+  if (e.code === 'KeyC') { state.ctrlOverlay = false; unlockPointer(); }
   if (e.code === 'KeyE') { state.eHeld = false; state.eStart = 0; }
   if (e.code === 'Backspace') { state.bs = false; state.eStart = 0; }
   const h = state.held[e.code];
@@ -364,17 +389,63 @@ function onKeyup(e) {
 }
 
 let lastX = null, lastY = null;
+let ctrlAccX = 0;
+let propAccY = 0;
+// Mouse is otherwise only used by the Genie. Like the synth controls:
+// while C is held, a vertical slider is shown for the currently selected
+// thing and mouse control is enabled only then — vertical movement
+// changes its value (up increases). On a track with a patch (and no
+// focused pattern property), sideways movement also selects which synth
+// control the slider edits. Master/pattern properties keep the selection
+// made with the arrow keys: incidental sideways drift during a vertical
+// drag must not shift focus (e.g. bpm -> swing).
 function onPointerMove(e) {
-  const dx = lastX == null ? 0 : e.clientX - lastX;
-  const dy = lastY == null ? 0 : e.clientY - lastY;
+  // Under pointer lock the OS pointer stays put; use relative movement.
+  const locked = !!document.pointerLockElement;
+  const dx = locked ? (e.movementX || 0) : (lastX == null ? 0 : e.clientX - lastX);
+  const dy = locked ? (e.movementY || 0) : (lastY == null ? 0 : e.clientY - lastY);
   lastX = e.clientX;
   lastY = e.clientY;
-  if (state.genie) moveGenie(dx, dy);
+  if (state.genie) { moveGenie(dx, dy); return; }
+  const t = state.tracks[state.cur];
+  if (!t || !state.ctrlOverlay) { ctrlAccX = 0; propAccY = 0; return; }
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  if (t.master) {
+    // No sideways selection here: incidental horizontal drift during a
+    // vertical drag must not shift focus (bpm -> swing). The selected
+    // property is chosen with the arrow keys; the mouse only sets its value.
+    propAccY += dy;
+    while (propAccY <= -PROP_SCROLL_PX) { const p = PROPS[state.propSel]; p.set(clamp(p.get() + p.step, p.min, p.max)); propAccY += PROP_SCROLL_PX; }
+    while (propAccY >= PROP_SCROLL_PX) { const p = PROPS[state.propSel]; p.set(clamp(p.get() - p.step, p.min, p.max)); propAccY -= PROP_SCROLL_PX; }
+    return;
+  }
+  if (state.patProp >= 0 && t.sound && !t.picking) {
+    propAccY += dy;
+    while (propAccY <= -PROP_SCROLL_PX) { changePatProp(t, 1); propAccY += PROP_SCROLL_PX; }
+    while (propAccY >= PROP_SCROLL_PX) { changePatProp(t, -1); propAccY -= PROP_SCROLL_PX; }
+    return;
+  }
+  if (!t.sound || t.picking || !t.sound.patch) return;
+  const controls = patchControls(t.sound.patch);
+  if (!controls || !controls.length || !t.ctrls) return;
+  syncEngineState(state); // queue the track's sound before its controls
+  t.ctrlSel = clamp(t.ctrlSel || 0, 0, controls.length - 1);
+  ctrlAccX += dx;
+  while (ctrlAccX >= CTRL_SELECT_PX) { t.ctrlSel = Math.min(controls.length - 1, t.ctrlSel + 1); ctrlAccX -= CTRL_SELECT_PX; }
+  while (ctrlAccX <= -CTRL_SELECT_PX) { t.ctrlSel = Math.max(0, t.ctrlSel - 1); ctrlAccX += CTRL_SELECT_PX; }
+  const c = controls[t.ctrlSel];
+  const span = c.range[1] - c.range[0];
+  const before = t.ctrls[c.name] ?? c.default;
+  const v = Math.max(c.range[0], Math.min(c.range[1], before - dy * span / CTRL_VALUE_PX));
+  if (v !== before) {
+    t.ctrls[c.name] = v;
+    engineSetControl(state.cur, c.index, v);
+  }
 }
 
 export function initInput() {
   addEventListener('keydown', onKeydown);
   addEventListener('keyup', onKeyup);
   addEventListener('pointermove', onPointerMove);
-  addEventListener('blur', () => { state.meta = false; state.eHeld = false; state.eStart = 0; state.bs = false; lastX = lastY = null; });
+  addEventListener('blur', () => { state.meta = false; state.eHeld = false; state.eStart = 0; state.bs = false; state.ctrlOverlay = false; unlockPointer(); lastX = lastY = null; ctrlAccX = 0; propAccY = 0; });
 }

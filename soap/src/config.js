@@ -13,9 +13,8 @@ export const PLAYHEAD_ERASE = 'rgba(70,45,0,0.5)';  // play marker while erasing
 export const PLAYHEAD_RECORD = 'rgba(255,130,120,0.7)'; // play marker while recording
 export const EDITHEAD = 'rgba(217,54,43,0.5)';           // detached edit marker while playing
 export const KEY_HIGHLIGHT = 'rgba(217,54,43,0.45)';    // grid circle under a held key, while paused
-export const LABEL_SIZE = 0.5;            // label font size as a fraction of the cell size
+export const LABEL_SIZE = 0.5;            // the one text size everywhere: fraction of the cell size (note-label size)
 export const LABEL_COLOR = RED;           // keyboard and meta labels
-export const TRACK_NUM_SIZE = 12;         // px, track number at the top left of each track
 export const METER_W = 8;                 // px, per-track level meter in the bottom right corner
 export const METER_H = 72;                // px
 export const INACTIVE_ALPHA = 0.35;       // opacity of the labels of the arrow modes that are not selected
@@ -23,9 +22,12 @@ export const CONNECTOR_WIDTH = 0.5;       // thickness of the bar joining cut-of
 export const FILLET_RADIUS = 1;           // radius of the arcs that blend the bar into the notes, as a fraction of the circle radius
 export const OUTER_RADIUS = 1;            // radius of the outer arcs of the bend, 0 to 1 of the circle radius
 export const ROW_LINE_WIDTH = 0.3;        // thickness of the line through rows 1, 5, 9, 13, as a fraction of the cell size
-export const FONT = 'ui-monospace, Menlo, Consolas, monospace';
+export const FONT = "'Inter', sans-serif"; // bold for headlines, standard weight otherwise; tabular numbers via @font-face in index.html
 export const GENIE_STEPS = 16;            // the Genie's density/complexity control is a 16 by 16 grid
 export const GENIE_SENSITIVITY = 1 / 700; // share of the density/complexity range per pixel of mouse movement
+export const CTRL_SELECT_PX = 40;   // px of horizontal mouse movement per selected control
+export const CTRL_VALUE_PX = 600;   // px of vertical mouse movement for a control's full range
+export const PROP_SCROLL_PX = 24;   // px of vertical mouse movement per step of a selected property (bpm, steps, …)
 
 // Pattern properties: rows per beat, and the legal rates (steps per beat)
 export const RATES = [1 / 8, 1 / 4, 1 / 2, 1, 2, 3, 4, 6, 8];

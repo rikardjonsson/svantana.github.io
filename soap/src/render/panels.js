@@ -1,4 +1,4 @@
-import { CIRCLE, CIRCLE_RATIO, LABEL_COLOR, LABEL_SIZE, FONT, TRACK_NUM_SIZE, INACTIVE_ALPHA, KINDS, PRESETS, METER_W, METER_H, RED, rateLabel } from '../config.js';
+import { CIRCLE, CIRCLE_RATIO, LABEL_COLOR, LABEL_SIZE, FONT, INACTIVE_ALPHA, KINDS, PRESETS, METER_W, METER_H, RED, rateLabel } from '../config.js';
 import { state, PROPS } from '../state.js';
 import { home } from '../keyboard.js';
 import { ctx } from './canvas.js';
@@ -15,8 +15,62 @@ export function drawMeter(x, y, lv) {
   ctx.fillRect(x, y + METER_H * (1 - lv), METER_W, METER_H * lv);
   ctx.restore();
 }
+// One vertical slider pill: exactly covers its rectangle (1 grid column
+// wide, 4 rows high when aligned to the grid), the value fill rises from
+// the bottom and exactly fills it at maximum. If a name is given it runs
+// vertically inside, CIRCLE over the fill and RED over the background;
+// property sliders pass no name (their value is labeled elsewhere).
+// Selected gets a red outline.
+export function drawSliderPill(x, top, rectW, rectH, name, norm, selected, cell) {
+  ctx.save();
+  const radius = Math.min(18, rectW * 0.45);
+  const fontPx = Math.max(9, Math.round(Math.min(cell * LABEL_SIZE, (rectH - 16) / Math.max(1, (name || '').length * 0.72))));
+  const fillTop = top + rectH * (1 - norm);
+  ctx.beginPath();
+  ctx.roundRect(x, top, rectW, rectH, radius);
+  ctx.fillStyle = CIRCLE;
+  ctx.globalAlpha = 0.82;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  if (norm > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, top, rectW, rectH, radius);
+    ctx.clip();
+    ctx.fillStyle = RED;
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(x, fillTop, rectW, top + rectH - fillTop);
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.roundRect(x, top, rectW, rectH, radius);
+  ctx.strokeStyle = selected ? RED : CIRCLE;
+  ctx.lineWidth = selected ? 4 : 3;
+  ctx.stroke();
+  const pass = (y0, y1, style) => {
+    if (y1 - y0 <= 0) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y0, rectW, y1 - y0);
+    ctx.clip();
+    ctx.translate(x + rectW / 2, top + rectH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = style;
+    ctx.font = fontPx + 'px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name, 0, 0);
+    ctx.restore();
+  };
+  if (name) {
+    pass(fillTop, top + rectH, CIRCLE);
+    pass(top, fillTop, RED);
+  }
+  ctx.restore();
+}
+
 export function drawMaster(x0, w, oy, cell, r) {
-  const cx = x0 + w / 2, fs = Math.max(11, cell * 0.6), lh = fs * 2.2, bw = Math.min(w * 0.4, fs * 8);
+  const cx = x0 + w / 2, fs = cell * LABEL_SIZE, lh = fs * 2.2, bw = Math.min(w * 0.4, fs * 8);
   ctx.textBaseline = 'middle';
   PROPS.forEach((p, i) => {
     const y = innerHeight / 2 + (i - (PROPS.length - 1) / 2) * lh, sel = i === state.propSel;
@@ -27,20 +81,26 @@ export function drawMaster(x0, w, oy, cell, r) {
       ctx.fill();
     }
     ctx.fillStyle = LABEL_COLOR;
-    ctx.font = (sel ? 'bold ' : '') + fs + 'px ' + FONT;
+    ctx.font = fs + 'px ' + FONT;
     ctx.textAlign = 'left';
     ctx.fillText(p.name, cx - bw, y);
     ctx.textAlign = 'right';
     ctx.fillText(p.get() + (p.unit || ''), cx + bw, y);
   });
-  ctx.font = TRACK_NUM_SIZE + 'px ' + FONT;
+  if (state.ctrlOverlay) {
+    const p = PROPS[state.propSel];
+    const norm = Math.max(0, Math.min(1, (p.get() - p.min) / ((p.max - p.min) || 1)));
+    const pillX = Math.min(cx + bw + Math.round(cell * 0.6), x0 + w - 8 - cell);
+    drawSliderPill(pillX, oy + 6 * cell, cell, 4 * cell, null, norm, true, cell);
+  }
+  ctx.font = fs + 'px ' + FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   ctx.fillText('master', cx, innerHeight - 8);
 }
 export function drawPatternProps(p, right, oy, cell, r) {
   const R = r * 2, x0 = right + R;
-  const valFs = Math.max(12, R * 0.95), nameFs = Math.max(9, Math.min(cell * 0.36, 13));
+  const valFs = cell * LABEL_SIZE, nameFs = cell * LABEL_SIZE;
   const rows = [['steps', String(p.steps)], ['rate', rateLabel(p.rate)]];
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -52,17 +112,17 @@ export function drawPatternProps(p, right, oy, cell, r) {
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = LABEL_COLOR;
-    ctx.font = 'bold ' + valFs + 'px ' + FONT;
+    ctx.font = valFs + 'px ' + FONT;
     ctx.fillText(val, cx, cy);
     if (state.meta || state.patProp >= 0) {
-      ctx.font = (focused ? 'bold ' : '') + nameFs + 'px ' + FONT;
+      ctx.font = nameFs + 'px ' + FONT;
       ctx.fillText(name, cx, oy - cell * 0.5);
     }
     ctx.globalAlpha = 1;
   });
 }
 export function drawPicker(t, x0, w, cell) {
-  const H = innerHeight, fs = Math.max(11, cell * 0.6), lh = fs * 2, colW = Math.min(w / KINDS.length, fs * 9);
+  const H = innerHeight, fs = cell * LABEL_SIZE, lh = fs * 2, colW = Math.min(w / KINDS.length, fs * 9);
   const rows = 1 + Math.max(...KINDS.map(k => PRESETS[k].length));
   const y0 = H / 2 - rows * lh / 2 + lh / 2;
   ctx.textAlign = 'center';
@@ -81,7 +141,7 @@ export function drawPicker(t, x0, w, cell) {
         ctx.fill();
       }
       ctx.fillStyle = LABEL_COLOR;
-      ctx.font = (sel ? 'bold ' : '') + fs + 'px ' + FONT;
+      ctx.font = fs + 'px ' + FONT;
       ctx.fillText(p.name, cx, y);
     });
   });

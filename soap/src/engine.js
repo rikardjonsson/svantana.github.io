@@ -152,6 +152,34 @@ export function engineNoteOn(trackIdx, deg, velocity = 100) {
   soundChain.then(() => post({ type: 'noteOn', track: trackIdx, deg, velocity }));
 }
 
+// [{name, index, default, range}] for a patch id, once the manifest loaded.
+export function patchControls(patchId) {
+  return (manifest && manifest[patchId] && manifest[patchId].controls) || null;
+}
+
+function controlDefaults(patchId) {
+  const controls = patchControls(patchId);
+  if (!controls) return null;
+  const out = {};
+  for (const c of controls) out[c.name] = c.default;
+  return out;
+}
+
+// Post all current control values for a track, ordered after its sound load.
+function postTrackControls(trackIdx, t) {
+  const controls = t.sound && patchControls(t.sound.patch);
+  if (!controls || !t.ctrls) return;
+  soundChain.then(() => {
+    for (const c of controls)
+      if (c.name in t.ctrls) post({ type: 'control', track: trackIdx, index: c.index, value: t.ctrls[c.name] });
+  });
+}
+
+export function engineSetControl(trackIdx, index, value) {
+  ensureEngine();
+  soundChain.then(() => post({ type: 'control', track: trackIdx, index, value }));
+}
+
 export function engineNoteOff(trackIdx, deg) {
   post({ type: 'noteOff', track: trackIdx, deg });
 }
@@ -214,7 +242,13 @@ export function syncEngineState(state) {
     const sKey = sound ? `${sound.kind}:${sound.patch || ''}` : '';
     if (soundKeys.get(i) !== sKey) {
       soundKeys.set(i, sKey);
-      postSound(i, sound);
+      t.ctrlSel = 0;
+      t.ctrls = sound && sound.patch ? controlDefaults(sound.patch) : null;
+      postSound(i, sound).then(() => postTrackControls(i, t));
+    } else if (sound && sound.patch && !t.ctrls && patchControls(sound.patch)) {
+      // Sound was assigned before the manifest arrived; defaults now known.
+      t.ctrls = controlDefaults(sound.patch);
+      postTrackControls(i, t);
     }
     if (!sound) return;
     const p = t.patterns[t.pat];

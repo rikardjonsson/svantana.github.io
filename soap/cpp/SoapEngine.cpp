@@ -163,6 +163,14 @@ void Engine::setTrackMix(int trackIdx, float gain, float pan, bool mute) {
     t->mute = mute;
 }
 
+bool Engine::setControl(int trackIdx, int index, float value) {
+    Track* t = trackAt(trackIdx);
+    if (!t || !t->proc || index < 0 || index >= t->proc->getNumControls() || !std::isfinite(value))
+        return false;
+    t->proc->setControlValue(index, value);
+    return true;
+}
+
 void Engine::setBPM(float bpm) {
     if (std::isfinite(bpm) && bpm > 0.f) mBpm = bpm;
 }

@@ -38,6 +38,9 @@ public:
     bool setPattern(int track, const std::string& patternJson);
     void setTrackCount(int count); // tracks >= count are silenced and cleared
     void setTrackMix(int track, float gain, float pan, bool mute);
+    // Sets one AudioVM control (by manifest index) on the track's patch.
+    // Returns false if the track has no processor or the index is invalid.
+    bool setControl(int track, int index, float value);
 
     void setBPM(float bpm);
     void setSwing(float pct); // 0..100, delays odd steps by up to half a step

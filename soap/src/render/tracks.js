@@ -1,21 +1,66 @@
-import { CIRCLE, CIRCLE_RATIO, COMPACT, GRID_SIZE, LABEL_COLOR, LABEL_SIZE, FONT, TRACK_NUM_SIZE, BUFFER_ALPHA, PLAYHEAD, PLAYHEAD_ERASE, PLAYHEAD_RECORD, EDITHEAD, KEY_HIGHLIGHT, RED, ROW_LINE_WIDTH, METER_W, METER_H, INACTIVE_ALPHA } from '../config.js';
+import { CIRCLE, CIRCLE_RATIO, COMPACT, GRID_SIZE, LABEL_COLOR, LABEL_SIZE, FONT, BUFFER_ALPHA, PLAYHEAD, PLAYHEAD_ERASE, PLAYHEAD_RECORD, EDITHEAD, KEY_HIGHLIGHT, RED, ROW_LINE_WIDTH, METER_W, METER_H, INACTIVE_ALPHA, RATES } from '../config.js';
 import { state } from '../state.js';
 import { home } from '../keyboard.js';
 import { ctx, view } from './canvas.js';
 import { colOf } from './geometry.js';
 import { capsule, dot, drawNotes } from './glyphs.js';
-import { drawMeter, drawMaster, drawPicker, drawLabels, drawPatternProps } from './panels.js';
+import { drawMeter, drawMaster, drawPicker, drawLabels, drawPatternProps, drawSliderPill } from './panels.js';
 import { drawGenie } from './genie.js';
-import { meter } from '../engine.js';
+import { meter, patchControls } from '../engine.js';
 import { patternOf, rowOf } from '../pattern.js';
+
+// Control overlay (shown while C is held): each control is a rounded
+// rectangle exactly covering a 1-wide, 4-high column of grid circles,
+// aligned to the drawn circle columns (offset by `off`, like the notes)
+// on every other column, the group roughly centered both ways. The value
+// fill rises from the bottom and exactly fills the rectangle at maximum.
+// The control name runs vertically inside, drawn in CIRCLE over the fill
+// and RED over the background.
+function drawControlOverlay(t, ox, oy, cell, steps, off, nc) {
+  if (!t.sound || !t.sound.patch) return;
+  const controls = patchControls(t.sound.patch);
+  if (!controls || !controls.length) return;
+  const n = controls.length;
+  const rows = Math.min(4, steps);
+  const rectW = cell, rectH = rows * cell;
+  const top = oy + Math.round((steps - rows) / 2) * cell;
+  const startCol = Math.max(0, Math.round((nc - ((n - 1) * 2 + 1)) / 2));
+  const sel = Math.max(0, Math.min(n - 1, t.ctrlSel || 0));
+  controls.forEach((c, i) => {
+    const x = ox + (off + startCol + i * 2) * cell;
+    const raw = t.ctrls && c.name in t.ctrls ? t.ctrls[c.name] : c.default;
+    const norm = Math.max(0, Math.min(1, (raw - c.range[0]) / ((c.range[1] - c.range[0]) || 1)));
+    drawSliderPill(x, top, rectW, rectH, c.name, norm, i === sel, cell);
+  });
+}
+
+// Focused pattern property (steps/rate) as a single centered pill, shown
+// while C is held instead of the synth controls.
+function drawPatternPropSlider(t, p, ox, oy, cell, steps, off, nc, x0, w, r) {
+  const rows = Math.min(4, steps);
+  const isSteps = state.patProp === 0;
+  const norm = isSteps
+    ? (p.steps - 1) / 15
+    : RATES.indexOf(p.rate) / (RATES.length - 1);
+  // Right of the steps/rate number circles (see drawPatternProps geometry).
+  const R = r * 2;
+  const right = ox + (off + nc - 0.5) * cell + r;
+  const x = Math.min(right + 4 * R + Math.round(cell * 0.5), x0 + w - 8 - cell);
+  const top = oy + Math.round((steps - rows) / 2) * cell;
+  drawSliderPill(x, top, cell, rows * cell, null,
+    Math.max(0, Math.min(1, norm)), true, cell);
+}
 
 export function drawMain(t, x0, w, oy, cell, r, erasing) {
   const p = patternOf(t), steps = p.steps;
   const S = cell * 16, ox = x0 + (w - S) / 2;
   const nc = t.sound.kind === 'kit' ? t.sound.n : home.length, off = (16 - nc) / 2;
-  const gridA = state.patProp >= 0 ? 0.5 : 1;
+  // Dimmed grid: pattern-property focus or the control overlay — one flag
+  // drives both the alpha and the suppression of the row/root lines.
+  const dimmed = state.patProp >= 0 || state.ctrlOverlay;
+  const gridA = dimmed ? 0.5 : 1;
   ctx.globalAlpha = gridA;
-  if (state.patProp < 0) {
+  if (!dimmed) {
     ctx.strokeStyle = CIRCLE;
     ctx.lineWidth = cell * ROW_LINE_WIDTH;
     for (let y = 0; y < steps; y += 4) {
@@ -65,6 +110,10 @@ export function drawMain(t, x0, w, oy, cell, r, erasing) {
   }
   ctx.globalAlpha = 1;
   drawLabels(ox, oy + S, cell, nc, off, t.sound.kind !== 'kit');
+  if (state.ctrlOverlay && !state.genie) {
+    if (state.patProp >= 0) drawPatternPropSlider(t, p, ox, oy, cell, steps, off, nc, x0, w, r);
+    else drawControlOverlay(t, ox, oy, cell, steps, off, nc);
+  }
   drawPatternProps(p, ox + (off + nc - 0.5) * cell + r, oy, cell, r);
   const pf = cell * LABEL_SIZE, py = oy - cell * 0.5;
   ctx.textAlign = 'center';
@@ -74,12 +123,12 @@ export function drawMain(t, x0, w, oy, cell, r, erasing) {
     const px = ox + (off + i + 0.5) * cell;
     if (i === t.pat) dot(px, py, r, CIRCLE);
     ctx.fillStyle = LABEL_COLOR;
-    ctx.font = (i === t.pat ? 'bold ' : '') + pf + 'px ' + FONT;
+    ctx.font = pf + 'px ' + FONT;
     ctx.fillText(String.fromCharCode(65 + i), px, py);
   });
   ctx.globalAlpha = 1;
   ctx.fillStyle = LABEL_COLOR;
-  ctx.font = TRACK_NUM_SIZE + 'px ' + FONT;
+  ctx.font = pf + 'px ' + FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   if (!state.genie) ctx.fillText(t.sound.name, x0 + w / 2, innerHeight - 8);
@@ -121,7 +170,7 @@ export function draw() {
       else drawMain(t, x, w, oy, cell, r, erasing);
     } else if (t.sound) drawCompact(t, x, oy, cell);
     ctx.fillStyle = LABEL_COLOR;
-    ctx.font = (i === state.cur ? 'bold ' : '') + TRACK_NUM_SIZE + 'px ' + FONT;
+    ctx.font = cell * LABEL_SIZE + 'px ' + FONT;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.globalAlpha = state.mode === 0 ? 1 : INACTIVE_ALPHA;

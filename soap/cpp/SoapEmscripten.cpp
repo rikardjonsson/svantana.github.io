@@ -35,6 +35,12 @@ EMSCRIPTEN_KEEPALIVE void soap_set_track_mix(Soap::Engine* e, int track, float g
     e->setTrackMix(track, gain, pan, mute != 0);
 }
 
+EMSCRIPTEN_KEEPALIVE int soap_set_control(Soap::Engine* e, int track, int index, float value) {
+    bool ok = e->setControl(track, index, value);
+    if (!ok) lastError = "soap_set_control: no such control";
+    return ok ? 1 : 0;
+}
+
 EMSCRIPTEN_KEEPALIVE void soap_set_bpm(Soap::Engine* e, float bpm) { e->setBPM(bpm); }
 EMSCRIPTEN_KEEPALIVE void soap_set_swing(Soap::Engine* e, float pct) { e->setSwing(pct); }
 EMSCRIPTEN_KEEPALIVE void soap_set_master_gain(Soap::Engine* e, float gain) { e->setMasterGain(gain); }

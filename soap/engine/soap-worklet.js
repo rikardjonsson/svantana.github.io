@@ -93,6 +93,8 @@ class SoapProcessor extends AudioWorkletProcessor {
         this.checkError();
       } else if (message.type === 'trackCount') {
         w._soap_set_track_count(this.engine, message.count);
+      } else if (message.type === 'control') {
+        w._soap_set_control(this.engine, message.track, message.index, message.value);
       } else if (message.type === 'mix') {
         w._soap_set_track_mix(this.engine, message.track, message.gain, message.pan || 0, message.mute ? 1 : 0);
       } else if (message.type === 'transport') {

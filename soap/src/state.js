@@ -18,6 +18,7 @@ export const state = {
   propSel: 0,
   patProp: -1, // focused pattern property: -1 none, 0 steps, 1 rate
   genie: null, // open pattern generator: { track, pattern, original, density, complexity, qd, qc, seed }
+  ctrlOverlay: false, // true only while C is held: control-slider overlay over the pattern grid
   beat: 0,
   held: {},
   tracks: [],
@@ -42,7 +43,8 @@ export function mkTrack(color) {
     get buffer() { return this.patterns[this.pat].buffer; },
     set buffer(v) { this.patterns[this.pat].buffer = v; },
     oct: 0, sh: DEFAULT_SHIFT, color,
-    sound: null, picking: false, pick: { col: 0, row: 0 }, voice: null
+    sound: null, picking: false, pick: { col: 0, row: 0 }, voice: null,
+    ctrls: null, ctrlSel: 0 // per-patch control values (by name) + selected slider
   };
 }
 export function newTrack() {

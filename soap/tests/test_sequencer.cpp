@@ -100,6 +100,11 @@ int main() {
     }
     CHECK(afterPeak < 0.02f, "live note off releases");
 
+    // Per-patch controls by manifest index.
+    CHECK(eng.setControl(1, 0, 0.5f), "setControl on existing control");
+    CHECK(!eng.setControl(1, 99, 0.5f), "setControl rejects bad index");
+    CHECK(!eng.setControl(9, 0, 0.5f), "setControl rejects track without patch");
+
     // Swing must not break triggering (output still produced).
     eng.setSwing(50.f);
     eng.setPattern(1, R"({"steps":4,"rate":4,"notes":[{"deg":0,"start":1,"len":1}]})");
