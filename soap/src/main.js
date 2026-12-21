@@ -1,4 +1,3 @@
-import { TRACK_COLORS } from './config.js';
 import { state } from './state.js';
 import { initKeyboard } from './keyboard.js';
 import { initInput } from './input.js';
@@ -7,7 +6,7 @@ import { draw } from './render/tracks.js';
 import { updateMeters, updateBeat, syncEngineState } from './engine.js';
 import { trimPatterns, dedupeStarts, eraseAt, editRow, rowOf } from './pattern.js';
 
-document.documentElement.style.setProperty('--bg', TRACK_COLORS[0]);
+document.documentElement.style.setProperty('--bg', state.colors[0]);
 initKeyboard();
 addEventListener('resize', resize);
 resize();

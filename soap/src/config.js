@@ -1,20 +1,19 @@
 // ---- Design parameters ----
-export const TRACK_COLORS = ['#f7d23e', '#f4a261', '#9ad1a6', '#8ec5e8', '#c9a7e8', '#f28fa5', '#c3d66b']; // track backgrounds
 export const CIRCLE = '#f4efe0';          // idle circles
 export const MASTER_COLOR = '#d9d3bf';    // background of the master track
-export const RED = '#d9362b';             // notes
+export const INK = '#242531';
 export const DEFAULT_SHIFT = -4;          // default note grid: root note sits on key G (column 4)
 export const COMPACT = 24;                // width in px of tracks that are not selected
 export const GRID_SIZE = 0.72;            // grid size as a fraction of the shorter side of the current track
 export const CIRCLE_RATIO = 0.46;         // circle radius as a fraction of the cell size (0.5 = touching)
 export const BUFFER_ALPHA = 0.5;          // opacity of captured, not yet written notes
 export const PLAYHEAD = 'rgba(255,255,255,0.55)';   // play marker
-export const PLAYHEAD_ERASE = 'rgba(70,45,0,0.5)';  // play marker while erasing
-export const PLAYHEAD_RECORD = 'rgba(255,130,120,0.7)'; // play marker while recording
-export const EDITHEAD = 'rgba(217,54,43,0.5)';           // detached edit marker while playing
-export const KEY_HIGHLIGHT = 'rgba(217,54,43,0.45)';    // grid circle under a held key, while paused
+export const PLAYHEAD_ERASE = INK + '99';  // play marker while erasing
+export const PLAYHEAD_RECORD = INK + 'b3'; // play marker while recording
+export const EDITHEAD = INK + '80';           // detached edit marker while playing
+export const KEY_HIGHLIGHT = INK + '73';    // grid circle under a held key, while paused
 export const LABEL_SIZE = 0.5;            // the one text size everywhere: fraction of the cell size (note-label size)
-export const LABEL_COLOR = RED;           // keyboard and meta labels
+export const LABEL_COLOR = INK;           // keyboard and meta labels
 export const METER_W = 8;                 // px, per-track level meter in the bottom right corner
 export const METER_H = 72;                // px
 export const INACTIVE_ALPHA = 0.35;       // opacity of the labels of the arrow modes that are not selected
