@@ -3,6 +3,7 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <functional>
 #include <unordered_map>
 #include "Operator.h"
 

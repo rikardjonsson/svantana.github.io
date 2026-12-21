@@ -11,8 +11,12 @@ import { openGenie, moveGenie, keepGenie, dropGenie } from './genie.js';
 // key repeats while C stays held and otherwise fall back to plain
 // client-delta tracking.
 let lastLockTry = 0;
+let lockSuppressed = false; // user Esc'd out during this hold; don't re-lock (and re-show Chrome's bubble) until C is freshly pressed
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && state.ctrlOverlay) lockSuppressed = true;
+});
 function lockPointer() {
-  if (document.pointerLockElement) return;
+  if (document.pointerLockElement || lockSuppressed) return;
   const now = performance.now();
   if (now - lastLockTry < 500) return;
   lastLockTry = now;
@@ -102,7 +106,7 @@ function onKeydown(e) {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyG'].includes(e.code)) e.preventDefault();
     return;
   }
-  if (e.code === 'KeyC' && !state.meta) { state.ctrlOverlay = true; lockPointer(); return; } // momentary: sliders + mouse control + pointer lock only while held
+  if (e.code === 'KeyC' && !state.meta) { if (!state.ctrlOverlay) lockSuppressed = false; state.ctrlOverlay = true; lockPointer(); return; } // momentary: sliders + mouse control + pointer lock only while held
   if (!state.meta && MIDDLE.includes(e.code) && e.key.length === 1) setKey(e.code, e.key.toUpperCase());
   // any interaction other than playing notes (or meta + K, which keeps them) drops the captured notes
   const modifier = /^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code);
@@ -372,7 +376,7 @@ function onKeydown(e) {
 
 function onKeyup(e) {
   updateMeta(e);
-  if (e.code === 'KeyC') { state.ctrlOverlay = false; unlockPointer(); }
+  if (e.code === 'KeyC') { state.ctrlOverlay = false; lockSuppressed = false; unlockPointer(); }
   if (e.code === 'KeyE') { state.eHeld = false; state.eStart = 0; }
   if (e.code === 'Backspace') { state.bs = false; state.eStart = 0; }
   const h = state.held[e.code];
