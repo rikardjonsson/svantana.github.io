@@ -7,7 +7,7 @@ import { capsule, dot, drawNotes } from './glyphs.js';
 import { drawMeter, drawMaster, drawPicker, drawLabels, drawPatternProps, drawSliderPill } from './panels.js';
 import { drawGenie } from './genie.js';
 import { meter, patchControls } from '../engine.js';
-import { localPos, patternOf, rowOf } from '../pattern.js';
+import { endOf, localPos, patternOf, rowOf } from '../pattern.js';
 
 // Control overlay (shown while C is held): each control is a rounded
 // rectangle exactly covering a 1-wide, 4-high column of grid circles,
@@ -134,7 +134,20 @@ export function drawMain(t, x0, w, oy, cell, r, erasing) {
   if (!state.genie) ctx.fillText(t.sound.name, x0 + w / 2, innerHeight - 8);
 }
 
-const lastActive = new WeakMap();
+const envelopes = new WeakMap();
+
+function noteIntensity(note, active, now) {
+  let env = envelopes.get(note);
+  if (!env && !active) return 0;
+  if (!env || env.active !== active) {
+    env = { active, start: now, from: env?.value ?? 0 };
+    envelopes.set(note, env);
+  }
+  const t = Math.min(1, (now - env.start) / (active ? 20 : 180));
+  env.value = env.from + ((active ? 1 : 0) - env.from) * t;
+  if (!active && t === 1) envelopes.delete(note);
+  return env.value;
+}
 
 export function drawCompact(t, x0, oy, cell) {
   const { steps, rate } = patternOf(t), pos = localPos(t), now = performance.now();
@@ -148,11 +161,10 @@ export function drawCompact(t, x0, oy, cell) {
 
   for (const [list, alpha] of [[t.buffer, BUFFER_ALPHA], [t.notes, 1]]) {
     for (const n of list) {
-      const end = Math.min(steps, n.start + n.len);
+      const end = Math.min(steps, endOf(list, n, t.sound.kind === 'mono'));
       if (end <= n.start) continue;
       const active = state.playing && pos >= n.start && pos < end;
-      if (active) lastActive.set(n, now);
-      const fade = Math.max(0, 1 - (now - (lastActive.get(n) ?? -Infinity)) / 180);
+      const fade = noteIntensity(n, active, now);
       const elapsed = (pos - n.start) * 60000 / (state.bpm * rate);
       const pulse = active ? Math.exp(-elapsed / 85) : 0;
       const col = Math.max(0, Math.min(15, colOf(t, n.deg)));
@@ -170,6 +182,7 @@ export function drawCompact(t, x0, oy, cell) {
       if (!fade) continue;
       ctx.save();
       ctx.clip();
+      ctx.fillStyle = state.activePreviewColors[t.colorIndex];
       ctx.globalAlpha = alpha * fade;
       const fill = active && !short ? Math.max(width, head - top) : h;
       ctx.fillRect(cx - width / 2, top, width, fill);
