@@ -219,12 +219,12 @@ export function draw() {
     } else if (t.sound) drawCompact(t, x, oy, cell);
     ctx.fillStyle = preview ? state.previewColors[t.colorIndex] : LABEL_COLOR;
     ctx.font = cell * LABEL_SIZE + 'px ' + FONT;
-    ctx.textAlign = folded ? 'center' : 'left';
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.globalAlpha = state.mode === 0 ? 1 : preview ? 0.62 + 0.32 * (t.level || 0) : INACTIVE_ALPHA;
     const label = String(i);
-    const top = folded ? margin + ctx.measureText(label).actualBoundingBoxAscent : margin;
-    ctx.fillText(label, x + (folded ? w / 2 : margin), top);
+    const top = margin + ctx.measureText(label).actualBoundingBoxAscent;
+    ctx.fillText(label, x + COMPACT / 2, top);
     ctx.globalAlpha = 1;
     drawMeter(x + w - 6 - METER_W, H - 6 - METER_H, t.master ? meter.level : t.level || 0);
     ctx.restore();
