@@ -115,7 +115,10 @@ export function drawMaster(x0, w, oy, cell, r) {
   ctx.textBaseline = 'bottom';
   ctx.fillText('master', cx, innerHeight - 8);
 }
-export function drawPatternProps(p, row, right, oy, cell, r) {
+export function drawPatternProps(p, color, row, right, oy, cell, r) {
+  const face = `color-mix(in oklab, ${CIRCLE} 92%, ${color})`;
+  const tone = `oklch(from ${color} calc(l * 0.55) calc(c * 1.1) h)`;
+  const accent = `oklch(from ${color} calc(l * 0.4) calc(c * 1.1) h)`;
   // Match the top and bottom edges of the first two grid rows.
   const R = cell / 2 + r, cy = oy + cell, orbit = R * 0.81;
   const tau = 2 * Math.PI;
@@ -128,11 +131,12 @@ export function drawPatternProps(p, row, right, oy, cell, r) {
     const focused = state.patProp === i;
     const alpha = focused ? 1 : state.patProp < 0 ? 0.84 : 0.45;
     ctx.globalAlpha = alpha;
-    dot(cx, cy, R, CIRCLE);
+    dot(cx, cy, R, face);
     ctx.fillStyle = LABEL_COLOR;
     ctx.fillText(i ? 'rate' : 'steps', cx, oy - cell * 0.5);
+    ctx.fillStyle = tone;
     ctx.fillText(i ? rateLabel(p.rate) : String(p.steps), cx, cy);
-    ctx.strokeStyle = LABEL_COLOR;
+    ctx.strokeStyle = tone;
     ctx.lineWidth = R * 0.045;
     if (focused) {
       ctx.beginPath();
@@ -144,7 +148,7 @@ export function drawPatternProps(p, row, right, oy, cell, r) {
         const angle = tau * k / 16;
         const x = cx + orbit * Math.sin(angle), y = cy - orbit * Math.cos(angle);
         ctx.globalAlpha = k < p.steps ? alpha : alpha * 0.16;
-        dot(x, y, R * (k === row ? 0.105 : 0.059), LABEL_COLOR);
+        dot(x, y, R * (k === row ? 0.105 : 0.059), k === row ? accent : tone);
         if (k === row) dot(x, y, R * 0.058, '#fff');
       }
     } else {
@@ -155,7 +159,7 @@ export function drawPatternProps(p, row, right, oy, cell, r) {
       // One revolution per 16 steps, continuous across odd-length loops.
       const angle = tau * state.beat * p.rate / 16;
       ctx.globalAlpha = alpha;
-      dot(cx + orbit * Math.sin(angle), cy - orbit * Math.cos(angle), R * 0.08, LABEL_COLOR);
+      dot(cx + orbit * Math.sin(angle), cy - orbit * Math.cos(angle), R * 0.08, accent);
     }
   }
   ctx.restore();

@@ -112,7 +112,7 @@ export function drawMain(t, x0, w, oy, cell, r, erasing) {
     if (state.patProp >= 0) drawPatternPropSlider(p, ox, oy, cell, steps, off, nc, r);
     else drawControlOverlay(t, ox, oy, cell, steps, off, nc);
   }
-  drawPatternProps(p, playRow, ox + (off + nc - 0.5) * cell + r, oy, cell, r);
+  drawPatternProps(p, t.color, playRow, ox + (off + nc - 0.5) * cell + r, oy, cell, r);
   const pf = cell * LABEL_SIZE, py = oy - cell * 0.5;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
