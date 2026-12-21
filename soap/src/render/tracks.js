@@ -176,7 +176,7 @@ export function draw() {
     ctx.globalAlpha = state.mode === 0 ? 1 : INACTIVE_ALPHA;
     ctx.fillText(String(i), x + 6, 6);
     ctx.globalAlpha = 1;
-    drawMeter(x + w - 6 - METER_W, H - 6 - METER_H, t.master ? meter.level : t.level || 0);
+    drawMeter(x + w - 6 - METER_W, H - 6 - METER_H, t.master ? meter.level : t.level || 0, t);
     ctx.restore();
     x += w;
   });
