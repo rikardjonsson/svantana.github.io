@@ -1,11 +1,10 @@
-import { CIRCLE, CIRCLE_RATIO, LABEL_COLOR, LABEL_SIZE, FONT, INACTIVE_ALPHA, KINDS, PRESETS, METER_W, METER_H, INK, rateLabel } from '../config.js';
+import { CIRCLE, CIRCLE_RATIO, LABEL_COLOR, LABEL_SIZE, FONT, INACTIVE_ALPHA, KINDS, PRESETS, METER_W, INK, rateLabel } from '../config.js';
 import { state, PROPS } from '../state.js';
 import { home } from '../keyboard.js';
 import { ctx } from './canvas.js';
 import { dot } from './glyphs.js';
 
-export function drawMeter(x, y, lv, track) {
-  const height = METER_H;
+export function drawMeter(x, y, lv, track, height) {
   ctx.beginPath();
   ctx.roundRect(x, y, METER_W, height, METER_W / 2);
   ctx.fillStyle = track.master ? 'oklch(78% 0 0)' : state.meters.empty[track.colorIndex];
