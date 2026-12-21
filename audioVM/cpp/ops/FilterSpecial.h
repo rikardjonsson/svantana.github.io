@@ -45,18 +45,32 @@ public:
         S.lpCoef  = step * (T.lpCoef  - C.lpCoef );
         S.lpCoef2 = step * (T.lpCoef2 - C.lpCoef2);
         S.fbCoef  = step * (T.fbCoef  - C.fbCoef );
-        State states[MaxNumChannels];
-        std::copy_n(mStates, MaxNumChannels, states);
-        for (int n = 0; n < N; n++) {
-            C.lpCoef  += S.lpCoef;
-            C.lpCoef2 += S.lpCoef2;
-            C.fbCoef  += S.fbCoef;
-            // maybe on input: float compGain = 1 + C.fbCoef / (1 + C.fbCoef);
-            for (int ch = 0; ch < o[Output].numChannels; ++ch) {
-                o[Output].data(ch)[n] = doLadder(i[Input].data(ch)[n], states[ch], C);
+        int numChannels = o[Output].numChannels;
+        if (numChannels == 1) {
+            State s = mStates[0];
+            const float *in = i[Input].data(0);
+            float *out = o[Output].data(0);
+            for (int n = 0; n < N; n++) {
+                C.lpCoef  += S.lpCoef;
+                C.lpCoef2 += S.lpCoef2;
+                C.fbCoef  += S.fbCoef;
+                out[n] = processSample(in[n], s, C);
             }
+            mStates[0] = s;
+        } else if (numChannels >= 2) {
+            State s0 = mStates[0], s1 = mStates[1];
+            const float *in0 = i[Input].data(0), *in1 = i[Input].data(1);
+            float *out0 = o[Output].data(0), *out1 = o[Output].data(1);
+            for (int n = 0; n < N; n++) {
+                C.lpCoef  += S.lpCoef;
+                C.lpCoef2 += S.lpCoef2;
+                C.fbCoef  += S.fbCoef;
+                out0[n] = processSample(in0[n], s0, C);
+                out1[n] = processSample(in1[n], s1, C);
+            }
+            mStates[0] = s0;
+            mStates[1] = s1;
         }
-        std::copy_n(states, MaxNumChannels, mStates);
         mCoefs = C;
     }
     void reset() override {
@@ -75,13 +89,32 @@ public:
     static inline float satGain(float a) {
         return (1+a)/(1 + a*(1+a));
     }
-    static inline float doLadder(float x, State &S, const Coefs &C) {
-        float input = x - C.fbCoef * S.satOut; // some gain compensation
+    static inline float processSample(float x, State &S, const Coefs &C) {
+#if 0 // classic algorithm
+        float input = x - C.fbCoef * S.satOut;
         S.s[0] += C.lpCoef  * (input  - S.s[0]);
         S.s[1] += C.lpCoef  * (S.s[0] - S.s[1]);
         S.s[2] += C.lpCoef  * (S.s[1] - S.s[2]);
         S.s[3] += C.lpCoef2 * (S.s[2] - S.s[3]);
-
+#else // parallelized version - about 2x faster
+        const float c = C.lpCoef, d = C.lpCoef2, fb = C.fbCoef;
+        const float a = 1.f - c, e = 1.f - d;
+        const float c2 = c * c, c3 = c2 * c;
+        const float ca = c * a, c2a = c2 * a;
+        const float da = d * a, dca = d * ca, dc2a = d * c2a, dc3 = d * c3;
+        const float s0 = S.s[0], s1 = S.s[1], s2 = S.s[2], s3 = S.s[3];
+        const float input = x - fb * S.satOut;
+        // Expanded cascade: the state-only terms are independent of `input`,
+        // so each stage is a single FMA on the per-sample dependency chain.
+        const float p0 = a * s0;
+        const float p1 = a * s1 + ca * s0;
+        const float p2 = a * s2 + ca * s1 + c2a * s0;
+        const float p3 = e * s3 + da * s2 + dca * s1 + dc2a * s0;
+        S.s[0] = p0 + c   * input;
+        S.s[1] = p1 + c2  * input;
+        S.s[2] = p2 + c3  * input;
+        S.s[3] = p3 + dc3 * input;
+#endif
         float satIn = S.s[3];
         S.satEnv += .2f * (fabsf(satIn) - S.satEnv);
         S.satOut = satIn * satGain(S.satEnv);
