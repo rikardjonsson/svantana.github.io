@@ -140,6 +140,12 @@ export function drawCompact(t, x0, oy, cell) {
   const { steps, rate } = patternOf(t), pos = localPos(t), now = performance.now();
   const head = oy + pos * cell;
   const color = state.previewColors[t.colorIndex];
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.32;
+  for (let k = 0; k < steps; k += 4) {
+    ctx.fillRect(x0, oy + k * cell, 2.5, 1);
+  }
+
   for (const [list, alpha] of [[t.buffer, BUFFER_ALPHA], [t.notes, 1]]) {
     for (const n of list) {
       const end = Math.min(steps, n.start + n.len);
@@ -168,12 +174,16 @@ export function drawCompact(t, x0, oy, cell) {
       const fill = active && !short ? Math.max(width, head - top) : h;
       ctx.fillRect(cx - width / 2, top, width, fill);
       ctx.restore();
+      if (active && head >= top && head <= top + h - 2 * gap) {
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(cx - width / 2 - 1, head - 0.9, width + 2, 1.8);
+      }
     }
   }
   ctx.globalAlpha = 1;
-  const px = x0 + (COMPACT - 16) / 2;
-  ctx.fillStyle = state.recording ? PLAYHEAD_RECORD : PLAYHEAD;
-  ctx.fillRect(px, oy + rowOf(t) * cell, 16, cell);
+  ctx.fillStyle = state.recording ? PLAYHEAD_RECORD : 'rgba(255,255,255,0.73)';
+  ctx.fillRect(x0, head - 0.5, COMPACT, 1);
 }
 export function draw() {
   const W = innerWidth, H = innerHeight;
@@ -181,6 +191,7 @@ export function draw() {
   const cw = Math.max(COMPACT, W - COMPACT * (state.tracks.length - 1));
   const S = Math.min(cw, H) * GRID_SIZE, cell = S / 16, r = cell * CIRCLE_RATIO, oy = (H - S) / 2;
   const erasing = (state.eHeld && state.meta) || state.bs;
+  const margin = 8;
   let x = 0;
   state.tracks.forEach((t, i) => {
     const w = i === state.cur ? cw : COMPACT;
@@ -188,20 +199,32 @@ export function draw() {
     ctx.beginPath();
     ctx.rect(x, 0, w, H);
     ctx.clip();
+    const folded = i !== state.cur;
+    const preview = folded && !t.master;
     ctx.fillStyle = t.color;
     ctx.fillRect(x, 0, w, H);
+    if (preview && !t.notes.length && !t.buffer.length) {
+      ctx.fillStyle = 'rgba(255,255,255,0.26)';
+      ctx.fillRect(x, 0, w, H);
+    }
+    if (i > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,0.065)';
+      ctx.fillRect(x, 0, 1, H);
+    }
     if (t.master) {
       if (i === state.cur) drawMaster(x, w, oy, cell, r);
     } else if (i === state.cur) {
       if (!t.sound || t.picking) drawPicker(t, x, w, cell);
       else drawMain(t, x, w, oy, cell, r, erasing);
     } else if (t.sound) drawCompact(t, x, oy, cell);
-    ctx.fillStyle = LABEL_COLOR;
+    ctx.fillStyle = preview ? state.previewColors[t.colorIndex] : LABEL_COLOR;
     ctx.font = cell * LABEL_SIZE + 'px ' + FONT;
-    ctx.textAlign = 'left';
+    ctx.textAlign = folded ? 'center' : 'left';
     ctx.textBaseline = 'top';
-    ctx.globalAlpha = state.mode === 0 ? 1 : INACTIVE_ALPHA;
-    ctx.fillText(String(i), x + 6, 6);
+    ctx.globalAlpha = state.mode === 0 ? 1 : preview ? 0.62 + 0.32 * (t.level || 0) : INACTIVE_ALPHA;
+    const label = String(i);
+    const top = folded ? margin + ctx.measureText(label).actualBoundingBoxAscent : margin;
+    ctx.fillText(label, x + (folded ? w / 2 : margin), top);
     ctx.globalAlpha = 1;
     drawMeter(x + w - 6 - METER_W, H - 6 - METER_H, t.master ? meter.level : t.level || 0);
     ctx.restore();
