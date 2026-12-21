@@ -1,7 +1,8 @@
 import { INK, CONNECTOR_WIDTH } from '../config.js';
 import { ctx } from './canvas.js';
 import { colOf } from './geometry.js';
-import { cutBy } from '../pattern.js';
+import { state } from '../state.js';
+import { cutBy, localPos } from '../pattern.js';
 
 export function capsule(n, alpha, t, ox, oy, cell, r) {
   const x = ox + (colOf(t, n.deg) + 0.5) * cell;
@@ -25,9 +26,13 @@ export function dot(x, y, r, fill) {
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
 }
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 // Notes of a list; on mono tracks a cut-off note ends where the note that cuts it begins,
 // joined to it by a horizontal bar on the boundary between the two rows
 export function drawNotes(list, alpha, t, ox, oy, cell, r, steps = 16) {
+  const pos = state.playing && list === t.notes && !reducedMotion.matches ? localPos(t) : -1;
+  let marker;
   const mono = t.sound && t.sound.kind === 'mono';
   for (const n of list) {
     if (n.start >= steps) continue;
@@ -38,19 +43,35 @@ export function drawNotes(list, alpha, t, ox, oy, cell, r, steps = 16) {
     const y = oy + m.start * cell;
     const x1 = ox + (colOf(t, n.deg) + 0.5) * cell, x2 = ox + (colOf(t, m.deg) + 0.5) * cell;
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = INK;
-    ctx.strokeStyle = INK;
+    ctx.strokeStyle = ctx.fillStyle;
     const half = cell / 2;
     const bend = Math.min(r * 0.78, Math.abs(x2 - x1) / 2);
     ctx.lineWidth = r * CONNECTOR_WIDTH;
-    ctx.beginPath();
-    ctx.moveTo(x1, y - half);
+    const path = new Path2D();
+    path.moveTo(x1, y - half);
     if (bend) {
-      ctx.arcTo(x1, y, x2, y, bend);
-      ctx.arcTo(x2, y, x2, y + half, bend);
+      path.arcTo(x1, y, x2, y, bend);
+      path.arcTo(x2, y, x2, y + half, bend);
     }
-    ctx.lineTo(x2, y + half);
-    ctx.stroke();
+    path.lineTo(x2, y + half);
+    ctx.stroke(path);
     ctx.globalAlpha = 1;
+    const phase = pos - m.start;
+    if (phase >= 0 && phase < 1) {
+      const length = cell + Math.abs(x2 - x1) + (Math.PI - 4) * bend;
+      marker = { phase, length, path };
+    }
+  }
+  if (marker) {
+    const { phase, length, path } = marker;
+    ctx.save();
+    ctx.strokeStyle = '#fff';
+    ctx.globalAlpha = alpha * Math.sin(Math.PI * phase);
+    ctx.lineWidth = r * 0.32;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([0.01, length + 1]);
+    ctx.lineDashOffset = -phase * length;
+    ctx.stroke(path);
+    ctx.restore();
   }
 }
