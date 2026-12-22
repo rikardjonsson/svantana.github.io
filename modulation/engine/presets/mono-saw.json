@@ -1,0 +1,16 @@
+{
+	"version": 1,
+	"polyphony":1,
+	"program": [
+		{"type": "control", "id": "attack", "input": 0.01, "range": [0.001, 1]},
+		{"type": "control", "id": "release", "input": 0.1, "range": [0.01, 2]},
+		{"type": "control", "id": "cutoff", "input": 1800, "range": [50, 20000]},
+		{"type": "envADSR", "id": "envADSR1", "input": {"gate": "midi.gate", "a": "attack", "d": 0.01, "s": 1, "r": "release"}},
+		{"type": "oscAnalog", "id": "oscAnalog1", "input": {"note": "midi.note", "color": 0.5}},
+		{"type": "filterLP", "id": "filterLP1", "input": {"frequency": "cutoff", "Q": 0.7, "input": "oscAnalog1"}},
+		{"type": "mul", "id": "mul1", "input": ["filterLP1", "envADSR1"]},
+		{"type": "const", "id": "const1", "input": 0.22},
+		{"type": "mul", "id": "mul2", "input": ["mul1", "const1"]},
+		{"type": "audioOut", "id": "audioOut1", "input": "mul2"}
+	]
+}
