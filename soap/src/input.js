@@ -1,4 +1,4 @@
-import { editSource } from './modulation.js';
+import { editSource, modKey, hasTarget } from './modulation.js';
 import { MIDDLE, KINDS, PRESETS, RATES, DEFAULT_SHIFT, CTRL_SELECT_PX, CTRL_VALUE_PX, PROP_SCROLL_PX } from './config.js';
 import { home, setKey } from './keyboard.js';
 import { state, PROPS, newTrack, selectPage } from './state.js';
@@ -38,7 +38,18 @@ function unlockPointer() {
 function zeroKey(e) {
   return (e.code === 'Backquote' || e.code === 'IntlBackslash') && !'<>|'.includes(e.key);
 }
-function updateMeta(e) { state.meta = e.ctrlKey || e.altKey || e.metaKey; } // shift is not a meta key
+function updateMeta(e) {
+  const modifier = e.ctrlKey || e.altKey || e.metaKey;
+  const amountMode = hasTarget() && modifier;
+  if (amountMode && !state.bank.amountMode) {
+    const t = state.page;
+    const target = patchControls(t.sound.patch)?.[t.ctrlSel];
+    const link = t.links?.[target?.name];
+    if (link) state.bank.selected = link[0];
+  }
+  state.bank.amountMode = amountMode;
+  state.meta = modifier && !state.bank.amountMode;
+}
 
 function changePatProp(t, d) {
   const p = patternOf(t);
@@ -93,7 +104,7 @@ function pageKey(e) {
     return true;
   }
   if (!bank.open) return false;
-  bank.command = e.metaKey || e.key === 'Meta';
+  bank.command = !plain;
   if (plain && e.code === 'Space') {
     if (!e.repeat) togglePlay();
   } else if (plain && e.code === 'Escape') {
@@ -107,7 +118,7 @@ function pageKey(e) {
     if (!e.repeat) selectPage(0);
   } else if (state.mode === 0 && e.code === 'ArrowDown') {
     state.mode = 2;
-  } else if (state.mode !== 0 && (plain || e.metaKey) && e.code.startsWith('Arrow')) {
+  } else if (state.mode !== 0 && e.code.startsWith('Arrow')) {
     editSource(e);
   }
   // No instrument shortcuts can fall through while the global page is active.
@@ -116,6 +127,7 @@ function pageKey(e) {
 
 function onKeydown(e) {
   updateMeta(e);
+  if (modKey(e)) { e.preventDefault(); return; }
   if (pageKey(e)) {
     // Leave unrelated browser shortcuts alone without routing them to an instrument.
     if (!state.meta || e.code.startsWith('Arrow') ||
@@ -423,9 +435,9 @@ function onKeydown(e) {
 }
 
 function onKeyup(e) {
-  state.bank.command = state.bank.open && e.metaKey;
-  updateMeta(e);
+  state.bank.command = state.bank.open && (e.metaKey || e.ctrlKey || e.altKey);
   if (e.code === 'KeyC') { state.ctrlOverlay = false; lockSuppressed = false; unlockPointer(); }
+  updateMeta(e);
   if (e.code === 'KeyE') { state.eHeld = false; state.eStart = 0; }
   if (e.code === 'Backspace') { state.bs = false; state.eStart = 0; }
   const h = state.held[e.code];
@@ -461,7 +473,7 @@ function onPointerMove(e) {
   lastY = e.clientY;
   if (state.genie) { moveGenie(dx, dy); return; }
   const t = state.tracks[state.cur];
-  if (!t || !state.ctrlOverlay) { ctrlAccX = 0; propAccY = 0; return; }
+  if (!t || !state.ctrlOverlay || state.bank.amountMode) { ctrlAccX = 0; propAccY = 0; return; }
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   if (t.master) {
     // No sideways selection here: incidental horizontal drift during a
@@ -500,5 +512,5 @@ export function initInput() {
   addEventListener('keydown', onKeydown);
   addEventListener('keyup', onKeyup);
   addEventListener('pointermove', onPointerMove);
-  addEventListener('blur', () => { state.bank.command = false; state.meta = false; state.eHeld = false; state.eStart = 0; state.bs = false; state.ctrlOverlay = false; unlockPointer(); lastX = lastY = null; ctrlAccX = 0; propAccY = 0; });
+  addEventListener('blur', () => { state.bank.amountMode = state.bank.command = false; state.meta = false; state.eHeld = false; state.eStart = 0; state.bs = false; state.ctrlOverlay = false; unlockPointer(); lastX = lastY = null; ctrlAccX = 0; propAccY = 0; });
 }

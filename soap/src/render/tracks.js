@@ -1,4 +1,4 @@
-import { drawBank } from './modulation.js';
+import { drawBank, drawRoute } from './modulation.js';
 import { CIRCLE, CIRCLE_RATIO, COMPACT, GRID_SIZE, LABEL_COLOR, LABEL_SIZE, FONT, BUFFER_ALPHA, PLAYHEAD, PLAYHEAD_ERASE, PLAYHEAD_RECORD, EDITHEAD, KEY_HIGHLIGHT, INK, ROW_LINE_WIDTH, METER_W, METER_H, INACTIVE_ALPHA, RATES } from '../config.js';
 import { state } from '../state.js';
 import { home } from '../keyboard.js';
@@ -32,6 +32,7 @@ function drawControlOverlay(t, ox, oy, cell, steps, off, nc) {
     const raw = t.ctrls && c.name in t.ctrls ? t.ctrls[c.name] : c.default;
     const norm = Math.max(0, Math.min(1, (raw - c.range[0]) / ((c.range[1] - c.range[0]) || 1)));
     drawSliderPill(x, top, rectW, rectH, c.name, norm, i === sel, cell);
+    drawRoute(t, c, x, top, rectW, rectH, i === sel);
   });
 }
 

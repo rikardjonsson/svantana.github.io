@@ -52,3 +52,33 @@ through the engine):
     ./soap/scripts/test-presets.sh
 
 
+
+## Global modulation
+
+Press **W** to open four shared modulation sources. Press **W** again or **Esc** to return.
+Number keys still select tracks, including **0** for Master. Space toggles playback.
+
+| Where | Keys | Action |
+| --- | --- | --- |
+| W | ← / → | Select a source |
+| W | ↑ / ↓ | Change waveform |
+| W | Cmd + ↑ / ↓ | Change speed |
+| Instrument, hold C | ← / → | Select a target control |
+| Instrument, hold C | ↑ / ↓ | Adjust its manual value |
+| Instrument, hold C | Cmd + ← / → | Choose a source |
+| Instrument, hold C | Cmd + ↑ / ↓ | Adjust modulation in five percentage point steps |
+| Instrument, hold C | Cmd + Backspace | Remove routing and restore the manual value |
+
+Hold **C first**, then add **Cmd**. Ctrl or Alt also work in place of Cmd.
+With Steps or Rate focused, press Esc first to return to the instrument controls.
+Mouse movement while holding C still edits the manual controls.
+
+Try a sine wave on a filter cutoff. Start playback, select the cutoff, then
+hold C and Cmd and press ↑ ten times. The lower half of the range is now active.
+At 100% the source sweeps the entire range. Keep pressing ↑ to lift the lower
+limit while the top stays fixed. The percentage shows the width of the range.
+At the upper end, 0% holds the maximum value. Use Cmd + Backspace while holding C to unlink.
+
+Each target takes one source. Editing a shared source affects every linked target.
+Changing patches clears that track's links. Durations are shown in bars of four beats,
+except for the envelope, which shows decay time in seconds and responds to global note starts.

@@ -18,6 +18,7 @@ export const state = {
     get open() { return state.page === this; },
     selected: 0,
     command: false,
+    amountMode: false,
     dirty: true,
     sources: [0, 1, 4, 5].map((type, i) => ({ type, speed: [1, 2, 2, 4][i] }))
   },

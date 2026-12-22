@@ -2,8 +2,8 @@ import { ctx } from './canvas.js';
 import { FONT, INK, LABEL_SIZE } from '../config.js';
 import { bank } from '../modulation.js';
 import { state } from '../state.js';
-import { traces } from '../engine.js';
-import { periods, labels, sample, clamp } from '../../engine/mod.js';
+import { signals, traces } from '../engine.js';
+import { periods, labels, sample, modRange, modValue, clamp } from '../../engine/mod.js';
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 function text(label, x, y, size, color = INK, bold = false) {
@@ -170,6 +170,76 @@ function drawSources(w, h, cell) {
         r,
         v.focus * (1 - 0.35 * Math.sin(command * Math.PI))
       );
+    }
+  }
+  ctx.restore();
+}
+
+let amountFade = 0,
+  lastPaint = 0;
+export function drawRoute(t, c, x, y, w, h, selected) {
+  const { paper, ink } = state.modulation;
+  const now = performance.now();
+  const ease = reducedMotion.matches ? 1 : 1 - Math.exp(-(now - lastPaint) / 50);
+  lastPaint = now;
+  amountFade += (Number(bank.amountMode) - amountFade) * ease;
+  const link = t.links?.[c.name];
+  const focus = selected ? amountFade : 0;
+  if (!link && focus < 0.005) return;
+  const [i, depth] = link ?? [bank.selected, 0];
+  const range = modRange(depth),
+    cx = x + w / 2;
+  const at = (v) => y + h * (1 - clamp(v)),
+    a = at(range.high),
+    b = at(range.low);
+  ctx.save();
+  if (link) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, w * 0.45);
+    ctx.clip();
+    ctx.fillStyle = 'color-mix(in srgb, ' + state.colors[3] + ' 34%, transparent)';
+    ctx.fillRect(x, a, w, b - a);
+    ctx.restore();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x + w + 6, a);
+    ctx.lineTo(x + w + 6, b);
+    ctx.stroke();
+    const py = at(modValue(range, signals[i], bank.sources[i].type));
+    dot(x + w + 6, py, 5, paper);
+    dot(x + w + 6, py, 3.2, ink);
+  }
+  const r = Math.min(w * 0.68, 26),
+    sy = y - r * 0.85 - 9;
+  function glyph(source, alpha) {
+    if (alpha < 0.005) return;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.fillStyle = paper;
+    ctx.beginPath();
+    ctx.roundRect(cx - r, sy - r * 0.56, 2 * r, r * 1.12, r * 0.5);
+    ctx.fill();
+    drawWave(bank.sources[source], source, cx, sy, r * 0.68, r * 0.29, 1.8, 0);
+    ctx.restore();
+  }
+  glyph(i, link ? 1 - focus : 0);
+  glyph(bank.selected, focus);
+  if (selected) {
+    const pct = (v) => Number((v * 100).toFixed(1));
+    const msg = pct(range.high - range.low) + '%';
+    const my = y + h + 34;
+    ctx.globalAlpha *= link ? 1 : focus;
+    ctx.fillStyle = paper;
+    ctx.beginPath();
+    ctx.roundRect(cx - 46, my - 14, 92, 28, 14);
+    ctx.fill();
+    text(msg, cx, my, 13, ink, true);
+    for (const side of [-1, 1]) {
+      chevron(cx + side * (r + 8), sy, (side * Math.PI) / 2, 4, focus);
+      chevron(cx, my + side * 22, side < 0 ? 0 : Math.PI, 4, focus);
     }
   }
   ctx.restore();
