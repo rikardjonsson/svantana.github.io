@@ -9,6 +9,9 @@ export const meter = { level: 0 };
 
 let ctx = null;
 let node = null;
+let ready = false;
+export const traces = Array.from({ length: 4 }, () => new Float32Array(100));
+export const signals = new Float32Array(4);
 let readyPromise = null;
 let queue = [];
 let manifest = null;
@@ -51,7 +54,7 @@ export function updateMeters(tracks, dt) {
 }
 
 function post(message) {
-  if (node) node.port.postMessage(message);
+  if (ready) node.port.postMessage(message);
   else queue.push(message);
 }
 
@@ -82,10 +85,19 @@ export function ensureEngine() {
     node.port.onmessage = event => {
       const m = event.data;
       if (m.type === 'ready') {
+        ready = true;
         for (const q of queue) node.port.postMessage(q);
         queue = [];
         post({ type: 'gain', value: masterGain });
       } else if (m.type === 'stats') {
+        if (m.signals) {
+          signals.set(m.signals);
+          if (m.playing)
+            traces.forEach((trace, i) => {
+              trace.copyWithin(0, 1);
+              trace[trace.length - 1] = signals[i];
+            });
+        }
         anchor = { beat: m.beatPos, t: performance.now(), bpm: lastBpm };
         m.levels.forEach((v, i) => { trackLevels[i] = Math.max(trackLevels[i], v); });
         masterLevelPeak = Math.max(masterLevelPeak, m.masterLevel || 0);
@@ -233,6 +245,11 @@ export function syncEngineState(state) {
     soundChain.then(() => post({ type: 'transport', bpm, swing, play: playing }));
   }
   if (state.tracks.length !== lastTrackCount) {
+    state.bank.dirty = true;
+    for (let i = state.tracks.length; i < lastTrackCount; i++) {
+      soundKeys.delete(i);
+      patternKeys.delete(i);
+    }
     lastTrackCount = state.tracks.length;
     post({ type: 'trackCount', count: state.tracks.length });
   }
@@ -241,7 +258,10 @@ export function syncEngineState(state) {
     const sound = t.sound;
     const sKey = sound ? `${sound.kind}:${sound.patch || ''}` : '';
     if (soundKeys.get(i) !== sKey) {
+      state.bank.dirty = true;
       soundKeys.set(i, sKey);
+      if (t.linkPatch && t.linkPatch !== sound?.patch) t.links = {};
+      t.linkPatch = sound?.patch;
       t.ctrlSel = 0;
       t.ctrls = sound && sound.patch ? controlDefaults(sound.patch) : null;
       postSound(i, sound).then(() => postTrackControls(i, t));
@@ -258,4 +278,17 @@ export function syncEngineState(state) {
       post({ type: 'pattern', track: i, json: JSON.stringify({ steps: p.steps, rate: p.rate, notes: p.notes }) });
     }
   });
+
+  if (!state.bank.dirty) return;
+  state.bank.dirty = false;
+  const routes = [];
+  state.tracks.forEach((t, track) => {
+    if (!t.links || !t.sound?.patch) return;
+    for (const c of patchControls(t.sound.patch) || []) {
+      const link = t.links[c.name];
+      if (link) routes.push({ ...c, track, source: link[0], depth: link[1] });
+    }
+  });
+  const sources = state.bank.sources.map(s => ({ ...s }));
+  soundChain.then(() => post({ type: 'mod', sources, routes }));
 }

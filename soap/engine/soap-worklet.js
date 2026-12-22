@@ -1,9 +1,14 @@
+import {actual,modValue,modRange,sample,periods} from './mod.js';
 import createSoapEngine from './soap.js';
 
 class SoapProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.engine = 0;
+    this.signals = new Float32Array(4);
+    this.patterns = new Map();
+
+    this.hit = false;
     this.wasm = null;
     this.wasmReady = null;
     this.outputPointer = 0;
@@ -83,26 +88,41 @@ class SoapProcessor extends AudioWorkletProcessor {
         this.port.postMessage({ type: 'ready' });
       } else if (!this.engine) {
         return;
+      } else if (message.type === 'mod') {
+        this.mod = message;
+        for (const c of message.routes) {
+          c.window = modRange(c.depth);
+        }
       } else if (message.type === 'sound') {
         this.callString((eng, track, kind, json) => w._soap_set_track_sound(eng, track, kind, json),
           this.engine, message.track, message.kind, message.json || '');
         this.checkError();
       } else if (message.type === 'pattern') {
+        const p = JSON.parse(message.json);
+        this.patterns.set(message.track, { steps: p.steps, rate: p.rate, hits: new Set(p.notes.map(n => n.start)) });
         this.callString((eng, track, json) => w._soap_set_pattern(eng, track, json),
           this.engine, message.track, message.json);
         this.checkError();
       } else if (message.type === 'trackCount') {
+        for (const track of this.patterns.keys()) {
+          if (track >= message.count) this.patterns.delete(track);
+        }
         w._soap_set_track_count(this.engine, message.count);
       } else if (message.type === 'control') {
         w._soap_set_control(this.engine, message.track, message.index, message.value);
       } else if (message.type === 'mix') {
         w._soap_set_track_mix(this.engine, message.track, message.gain, message.pan || 0, message.mute ? 1 : 0);
       } else if (message.type === 'transport') {
+        if (message.play === false || Number.isFinite(message.beatPos)) {
+          for (const p of this.patterns.values()) p.lastStep = undefined;
+        }
+        if (typeof message.play === 'boolean') this.playing = message.play;
         if (Number.isFinite(message.bpm)) w._soap_set_bpm(this.engine, message.bpm);
         if (Number.isFinite(message.swing)) w._soap_set_swing(this.engine, message.swing);
         if (typeof message.play === 'boolean') w._soap_set_playing(this.engine, message.play ? 1 : 0);
         if (Number.isFinite(message.beatPos)) w._soap_set_beat_pos(this.engine, message.beatPos);
       } else if (message.type === 'noteOn') {
+        this.hit = true;
         w._soap_note_on(this.engine, message.track, message.deg, message.velocity || 100);
       } else if (message.type === 'noteOff') {
         w._soap_note_off(this.engine, message.track, message.deg);
@@ -121,6 +141,34 @@ class SoapProcessor extends AudioWorkletProcessor {
     if (text) this.port.postMessage({ type: 'error', message: text });
   }
 
+  modulate(frames) {
+    const w = this.wasm,
+      e = this.engine,
+      beat = w._soap_get_beat_pos(e);
+    let hit = this.hit;
+    this.hit = false;
+    if (this.playing)
+      for (const p of this.patterns.values()) {
+        const step = Math.floor(beat * p.rate);
+        if (p.lastStep !== step && p.hits.has(step % p.steps)) hit = true;
+        p.lastStep = step;
+      }
+    for (let i = 0; i < 4; i++) {
+      const s = this.mod.sources[i],
+        period = periods[s.speed];
+      if (s.type === 6) {
+        this.signals[i] = hit
+          ? 1
+          : Math.max(0, this.signals[i]) * Math.exp(((-frames / sampleRate) * 6) / period);
+      } else this.signals[i] = sample(s.type, beat / period, i);
+    }
+    for (const c of this.mod.routes) {
+      const next = modValue(c.window, this.signals[c.source], this.mod.sources[c.source].type);
+      c.value = (c.value ?? next) * 0.78 + next * 0.22;
+      w._soap_set_control(e, c.track, c.index, actual(c, c.value));
+    }
+  }
+
   process(_inputs, outputs) {
     const output = outputs[0];
     if (!this.engine || !this.wasm) {
@@ -132,6 +180,7 @@ class SoapProcessor extends AudioWorkletProcessor {
     if (this.heap.buffer !== this.wasm.HEAPU8.buffer) {
       this.heap = new Float32Array(this.wasm.HEAPU8.buffer);
     }
+    if (this.mod) this.modulate(frames);
     this.wasm._soap_process(this.engine, this.outputPointer, frames);
     const heap = this.heap;
     const base = this.outputPointer >> 2;
@@ -145,7 +194,7 @@ class SoapProcessor extends AudioWorkletProcessor {
       const levels = [];
       for (let i = 0; i < 33; i++) levels.push(this.wasm._soap_get_track_level(this.engine, i));
       this.port.postMessage({
-        type: 'stats',
+        type: 'stats', signals: this.signals, playing: this.playing,
         beatPos: this.wasm._soap_get_beat_pos(this.engine),
         bpm: this._bpm ?? null,
         activeVoices: this.wasm._soap_get_active_voices(this.engine),

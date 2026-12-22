@@ -5,6 +5,10 @@ import { HARMONIES, palette } from './themes.js';
 const defaultHue = 40;
 
 export const state = {
+  bank: {
+    dirty: true,
+    sources: [0, 1, 4, 5].map((type, i) => ({ type, speed: [1, 2, 2, 4][i] }))
+  },
   bpm: 100,
   playing: false,
   recording: false,
