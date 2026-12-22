@@ -1,3 +1,4 @@
+import { drawBank } from './modulation.js';
 import { CIRCLE, CIRCLE_RATIO, COMPACT, GRID_SIZE, LABEL_COLOR, LABEL_SIZE, FONT, BUFFER_ALPHA, PLAYHEAD, PLAYHEAD_ERASE, PLAYHEAD_RECORD, EDITHEAD, KEY_HIGHLIGHT, INK, ROW_LINE_WIDTH, METER_W, METER_H, INACTIVE_ALPHA, RATES } from '../config.js';
 import { state } from '../state.js';
 import { home } from '../keyboard.js';
@@ -151,19 +152,21 @@ export function drawCompact(t, x0, oy, cell) {
 export function draw() {
   const W = innerWidth, H = innerHeight;
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-  const cw = Math.max(COMPACT, W - COMPACT * (state.tracks.length - 1));
+  const cw = Math.max(COMPACT, W - COMPACT * state.tracks.length);
   const S = Math.min(cw, H) * GRID_SIZE, cell = S / 16, r = cell * CIRCLE_RATIO, oy = (H - S) / 2;
   const erasing = (state.eHeld && state.meta) || state.bs;
   let x = 0;
-  state.tracks.forEach((t, i) => {
+  [state.bank, ...state.tracks].forEach((t, index) => {
+    const i = index - 1;
     const w = i === state.cur ? cw : COMPACT;
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, 0, w, H);
     ctx.clip();
-    ctx.fillStyle = t.color;
+    ctx.fillStyle = t === state.bank ? state.modulation.paper : t.color;
     ctx.fillRect(x, 0, w, H);
-    if (t.master) {
+    if (t === state.bank) drawBank(w, cell);
+    else if (t.master) {
       if (i === state.cur) drawMaster(x, w, oy, cell, r);
     } else if (i === state.cur) {
       if (!t.sound || t.picking) drawPicker(t, x, w, cell);
@@ -174,9 +177,9 @@ export function draw() {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.globalAlpha = state.mode === 0 ? 1 : INACTIVE_ALPHA;
-    ctx.fillText(String(i), x + 6, 6);
+    ctx.fillText(t === state.bank ? 'W' : String(i), x + 6, 6);
     ctx.globalAlpha = 1;
-    drawMeter(x + w - 6 - METER_W, H - 6 - METER_H, t.master ? meter.level : t.level || 0);
+    if (t !== state.bank) drawMeter(x + w - 6 - METER_W, H - 6 - METER_H, t.master ? meter.level : t.level || 0);
     ctx.restore();
     x += w;
   });

@@ -5,7 +5,19 @@ import { HARMONIES, palette } from './themes.js';
 const defaultHue = 40;
 
 export const state = {
+  get page() { return this.cur === -1 ? this.bank : this.tracks[this.cur]; },
+  get modulation() {
+    const color = this.colors[3];
+    return {
+      paper: 'color-mix(in oklch, ' + color + ' 24%, white)',
+      ink: 'color-mix(in oklch, ' + color + ' 48%, black)'
+    };
+  },
   bank: {
+    previous: 1,
+    get open() { return state.page === this; },
+    selected: 0,
+    command: false,
     dirty: true,
     sources: [0, 1, 4, 5].map((type, i) => ({ type, speed: [1, 2, 2, 4][i] }))
   },
@@ -85,3 +97,18 @@ export const master = mkTrack(MASTER_COLOR);
 master.master = true; // track 0: no sequencer, shows the main out meter
 state.tracks.push(master);
 newTrack();
+
+export function selectPage(index) {
+  if (index >= state.tracks.length) {
+    if (state.tracks.at(-1).sound) newTrack();
+    index = state.tracks.length - 1;
+  }
+  if (index < -1 || index === state.cur) return;
+  if (index === -1) state.bank.previous = state.cur;
+  state.cur = index;
+  state.sel = state.edit = null;
+  state.patProp = -1;
+  state.eStart = 0;
+  state.eHeld = state.bs = state.ctrlOverlay = false;
+  state.bank.command = false;
+}

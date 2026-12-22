@@ -24,13 +24,13 @@ function frame(now) {
     trimPatterns(t);
     if (t.sound && t.sound.kind === 'mono') for (const p of t.patterns) { dedupeStarts(p.notes); dedupeStarts(p.buffer); }
   }
-  if (state.eStart && ((state.eHeld && state.meta) || state.bs) && now - state.eStart >= 500) {
+  if (!state.bank.open && state.eStart && ((state.eHeld && state.meta) || state.bs) && now - state.eStart >= 500) {
     const t = state.tracks[state.cur];
     t.notes = [];
     t.buffer = [];
     state.eStart = 0;
   }
-  if (state.playing) {
+  if (state.playing && !state.bank.open) {
     const t = state.tracks[state.cur];
     if (!t.master) {
       const row = rowOf(t);

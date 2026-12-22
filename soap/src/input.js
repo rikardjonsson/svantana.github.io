@@ -1,6 +1,7 @@
+import { editSource } from './modulation.js';
 import { MIDDLE, KINDS, PRESETS, RATES, DEFAULT_SHIFT, CTRL_SELECT_PX, CTRL_VALUE_PX, PROP_SCROLL_PX } from './config.js';
 import { home, setKey } from './keyboard.js';
-import { state, PROPS, newTrack } from './state.js';
+import { state, PROPS, newTrack, selectPage } from './state.js';
 import { ensureEngine, resumeEngine, engineNoteOn, engineNoteOff, enginePreviewOn, enginePreviewOff, engineAllOff, engineSetBeatPos, engineSetControl, patchControls, syncEngineState } from './engine.js';
 import { eraseNow, addNote, isMono, isMetaTrack, isMelodic, endOf, patternOf, rowOf, setRow, setSteps, makePattern, isEmptyPattern, patternDefaults } from './pattern.js';
 import { openGenie, moveGenie, keepGenie, dropGenie } from './genie.js';
@@ -57,14 +58,14 @@ function togglePlay() {
   ensureEngine();
   resumeEngine();
   state.playing = !state.playing;
-  const t = state.tracks[state.cur], edit = state.edit;
+  const t = state.page, edit = state.edit;
   state.edit = null;
   if (state.playing) {
     state.sel = null;
-    if (!t.master && rowOf(t) === 0) state.fresh = true;
+    if (t !== state.bank && !t.master && rowOf(t) === 0) state.fresh = true;
   } else {
     engineAllOff();
-    if (t.master) state.beat = Math.floor(state.beat * 4) / 4;
+    if (t === state.bank || t.master) state.beat = Math.floor(state.beat * 4) / 4;
     else {
       const p = patternOf(t);
       const r = edit != null ? Math.max(0, Math.min(p.steps - 1, edit)) : rowOf(t);
@@ -75,8 +76,52 @@ function togglePlay() {
   syncEngineState(state);
 }
 
+function pageKey(e) {
+  if (state.genie || state.ctrlOverlay) return false;
+  const bank = state.bank;
+  const plain = !e.metaKey && !e.altKey && !e.ctrlKey;
+  if (plain && e.code === 'KeyW') {
+    if (!e.repeat) {
+      selectPage(bank.open ? bank.previous : -1);
+      state.mode = 2;
+    }
+    return true;
+  }
+  const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+  if (bank.open && plain && (digit || zeroKey(e))) {
+    if (!e.repeat) selectPage(digit ? Number(digit[1]) : 0);
+    return true;
+  }
+  if (!bank.open) return false;
+  bank.command = e.metaKey || e.key === 'Meta';
+  if (plain && e.code === 'Space') {
+    if (!e.repeat) togglePlay();
+  } else if (plain && e.code === 'Escape') {
+    selectPage(bank.previous);
+  } else if (plain && e.code === 'KeyC' && state.tracks[bank.previous]?.sound?.patch) {
+    selectPage(bank.previous);
+    state.ctrlOverlay = true;
+    lockSuppressed = false;
+    lockPointer();
+  } else if (state.mode === 0 && plain && e.code === 'ArrowRight') {
+    if (!e.repeat) selectPage(0);
+  } else if (state.mode === 0 && e.code === 'ArrowDown') {
+    state.mode = 2;
+  } else if (state.mode !== 0 && (plain || e.metaKey) && e.code.startsWith('Arrow')) {
+    editSource(e);
+  }
+  // No instrument shortcuts can fall through while the global page is active.
+  return true;
+}
+
 function onKeydown(e) {
   updateMeta(e);
+  if (pageKey(e)) {
+    // Leave unrelated browser shortcuts alone without routing them to an instrument.
+    if (!state.meta || e.code.startsWith('Arrow') ||
+        ['KeyK','KeyR','KeyE','KeyD','KeyG'].includes(e.code)) e.preventDefault();
+    return;
+  }
   if (state.genie) {
     if (e.code === 'Enter') { e.preventDefault(); if (!e.repeat) keepGenie(); return; }
     if (e.code === 'Escape' || e.code === 'Backspace') { e.preventDefault(); if (!e.repeat) dropGenie(); return; }
@@ -253,7 +298,7 @@ function onKeydown(e) {
     }
     if (e.repeat) return;
     if (state.mode === 0) {
-      if (e.code === 'ArrowLeft') state.cur = Math.max(0, state.cur - 1);
+      if (e.code === 'ArrowLeft') selectPage(state.cur - 1);
       else { if (state.cur === state.tracks.length - 1) newTrack(); state.cur++; }
       state.patProp = -1;
       state.edit = null;
@@ -378,6 +423,7 @@ function onKeydown(e) {
 }
 
 function onKeyup(e) {
+  state.bank.command = state.bank.open && e.metaKey;
   updateMeta(e);
   if (e.code === 'KeyC') { state.ctrlOverlay = false; lockSuppressed = false; unlockPointer(); }
   if (e.code === 'KeyE') { state.eHeld = false; state.eStart = 0; }
@@ -454,5 +500,5 @@ export function initInput() {
   addEventListener('keydown', onKeydown);
   addEventListener('keyup', onKeyup);
   addEventListener('pointermove', onPointerMove);
-  addEventListener('blur', () => { state.meta = false; state.eHeld = false; state.eStart = 0; state.bs = false; state.ctrlOverlay = false; unlockPointer(); lastX = lastY = null; ctrlAccX = 0; propAccY = 0; });
+  addEventListener('blur', () => { state.bank.command = false; state.meta = false; state.eHeld = false; state.eStart = 0; state.bs = false; state.ctrlOverlay = false; unlockPointer(); lastX = lastY = null; ctrlAccX = 0; propAccY = 0; });
 }
