@@ -21,23 +21,9 @@ function dot(x, y, r, color) {
 }
 
 export function drawBank(w, cell) {
-  const { ink } = state.modulation;
-  const h = innerHeight;
-  ctx.save();
-  if (bank.open) drawSources(w, h, cell);
-  else {
-    ctx.globalAlpha = 0.72;
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = ink;
-    ctx.beginPath();
-    for (let i = 0; i < 32; i++) {
-      const x = 5 + (i * 14) / 31;
-      ctx.lineTo(x, h / 2 - 4 * Math.sin((i / 31) * Math.PI * 2));
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
+  if (bank.open) drawSources(w, innerHeight, cell);
 }
+
 function drawWave(s, i, cx, cy, a, amp, weight, marker) {
   const { paper, ink } = state.modulation;
   const phase = state.beat / periods[s.speed],

@@ -175,10 +175,11 @@ export function draw() {
     } else if (t.sound) drawCompact(t, x, oy, cell);
     ctx.fillStyle = LABEL_COLOR;
     ctx.font = cell * LABEL_SIZE + 'px ' + FONT;
-    ctx.textAlign = 'left';
+    ctx.textAlign = t === state.bank ? 'center' : 'left';
     ctx.textBaseline = 'top';
     ctx.globalAlpha = state.mode === 0 ? 1 : INACTIVE_ALPHA;
-    ctx.fillText(t === state.bank ? 'W' : String(i), x + 6, 6);
+    if (t === state.bank) ctx.fillText('W', x + COMPACT / 2, 6, COMPACT - 6);
+    else ctx.fillText(String(i), x + 6, 6);
     ctx.globalAlpha = 1;
     if (t !== state.bank) drawMeter(x + w - 6 - METER_W, H - 6 - METER_H, t.master ? meter.level : t.level || 0);
     ctx.restore();
